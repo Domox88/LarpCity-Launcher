@@ -45,9 +45,11 @@
     <div class="view-main" id="view-main">
       <!-- Hero Banner with Blurred Sunset Artwork -->
       <header class="hero">
-        <div class="hero-bg-art" aria-hidden="true"></div>
-        <div class="hero-ambient" aria-hidden="true"></div>
-        <div class="hero-grid-fx" aria-hidden="true"></div>
+        <div class="hero-bg-clip" aria-hidden="true">
+          <div class="hero-bg-art"></div>
+          <div class="hero-ambient"></div>
+          <div class="hero-grid-fx"></div>
+        </div>
 
         <div class="hero-content">
           <div class="hero-top">
@@ -112,12 +114,18 @@
           </div>
 
           <div class="hero-actions">
-            <button class="btn-primary" id="btn-play">
-              <span class="btn-svg" id="play-ico">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2.8v10.4a.8.8 0 0 0 1.22.68l8.6-5.2a.8.8 0 0 0 0-1.36l-8.6-5.2A.8.8 0 0 0 4 2.8Z"/></svg>
-              </span>
-              <span id="play-label">Play</span>
-            </button>
+            <div class="play-split" id="play-split">
+              <button class="btn-primary play-main" id="btn-play">
+                <span class="btn-svg" id="play-ico">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2.8v10.4a.8.8 0 0 0 1.22.68l8.6-5.2a.8.8 0 0 0 0-1.36l-8.6-5.2A.8.8 0 0 0 4 2.8Z"/></svg>
+                </span>
+                <span id="play-label">Play</span>
+              </button>
+              <button class="btn-primary play-caret" id="btn-play-menu" title="Launch directly with a saved profile" aria-label="Launch with profile" aria-expanded="false">
+                <svg class="caret-svg" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 4.4L6 7.6l3.2-3.2"/></svg>
+              </button>
+              <div class="play-menu hidden" id="play-profile-menu" role="menu"></div>
+            </div>
 
             <button class="btn-glass" id="btn-hero-update" title="Check or Install GitHub Update">
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -309,7 +317,7 @@
           </div>
         </section>
 
-        <!-- TAB 2: GRAPHICS (VILauncher Row-List Style) -->
+        <!-- TAB 2: GRAPHICS (VILauncher Row-List Style + Profiles) -->
         <section class="tab-pane" id="tab-graphics">
           <div class="narrow-col">
             <div class="sec-header">
@@ -320,7 +328,41 @@
               <button class="btn-small btn-danger-outline" id="btn-reset-untested">Reset [untested]</button>
             </div>
 
-            <div class="group-heading">Quality &amp; Presets</div>
+            <div class="group-heading-row">
+              <div class="group-heading" style="margin-bottom:0">Saved Profiles</div>
+              <div class="row-gap">
+                <button class="link-btn subtle-link" id="btn-import-profile">Import JSON</button>
+                <span class="muted">·</span>
+                <button class="link-btn subtle-link" id="btn-export-profile">Export JSON</button>
+              </div>
+            </div>
+            <div class="card row-list" id="profiles-card">
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Profile <span class="badge badge-version hidden" id="badge-active-profile">Main</span></div>
+                  <div class="s-desc">Saves all Graphics (<code>settings.ini</code>) + Launch Options together so you can experiment without losing your Main config.</div>
+                </div>
+                <div class="row-gap">
+                  <select id="sel-profile" class="input select" style="min-width:165px"></select>
+                  <button class="btn-small btn-accent" id="btn-apply-profile">Apply</button>
+                  <button class="btn-small" id="btn-update-profile" title="Overwrite selected profile with current settings">Update</button>
+                  <button class="btn-small btn-danger-outline" id="btn-delete-profile" title="Delete selected profile">Delete</button>
+                </div>
+              </div>
+
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Save current setup as profile</div>
+                  <div class="s-desc">Also selectable directly from the Play button dropdown to launch with one click.</div>
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="inp-profile-name" class="input" style="width:180px" placeholder="e.g. Main, 1440p Test" />
+                  <button class="btn-small btn-accent" id="btn-save-profile">Save as…</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="group-heading mt-22">Quality &amp; Presets</div>
             <div class="card row-list">
               <div class="s-row">
                 <div class="s-info">
@@ -354,41 +396,7 @@
               </div>
             </div>
 
-            <div class="group-heading-row">
-              <div class="group-heading" style="margin-bottom:0">Profiles</div>
-              <div class="row-gap">
-                <button class="link-btn subtle-link" id="btn-import-profile">Import JSON</button>
-                <span class="muted">·</span>
-                <button class="link-btn subtle-link" id="btn-export-profile">Export JSON</button>
-              </div>
-            </div>
-            <div class="card row-list" id="profiles-card">
-              <div class="s-row">
-                <div class="s-info">
-                  <div class="s-title">Saved profile <span class="badge badge-version hidden" id="badge-active-profile">Main</span></div>
-                  <div class="s-desc">Switch between saved Launch Options + Graphics (<code>settings.ini</code>) snapshots without losing your Main config.</div>
-                </div>
-                <div class="row-gap">
-                  <select id="sel-profile" class="input select" style="min-width:165px"></select>
-                  <button class="btn-small btn-accent" id="btn-apply-profile">Apply</button>
-                  <button class="btn-small" id="btn-update-profile" title="Overwrite selected profile with current settings">Update</button>
-                  <button class="btn-small btn-danger-outline" id="btn-delete-profile" title="Delete selected profile">Delete</button>
-                </div>
-              </div>
-
-              <div class="s-row">
-                <div class="s-info">
-                  <div class="s-title">Save current setup as profile</div>
-                  <div class="s-desc">Captures all current launch flags, FPS, stream budget, and graphics settings.</div>
-                </div>
-                <div class="row-gap">
-                  <input type="text" id="inp-profile-name" class="input" style="width:180px" placeholder="e.g. Main, 1440p Test" />
-                  <button class="btn-small btn-accent" id="btn-save-profile">Save as…</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="group-heading mt-22">Profile, Frame Rate &amp; Memory</div>
+            <div class="group-heading">Profile, Frame Rate &amp; Memory</div>
             <div class="card row-list">
               <div class="s-row">
                 <div class="s-info">

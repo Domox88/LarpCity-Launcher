@@ -271,10 +271,17 @@ html, body {
    ========================================================= */
 .hero {
   position: relative;
-  overflow: hidden;
+  z-index: 15;
   background: #0d0d12;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   flex-shrink: 0;
+}
+
+.hero-bg-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .hero-bg-art {
@@ -423,6 +430,192 @@ html, body {
 
 .btn-svg { display: inline-flex; align-items: center; justify-content: center; }
 .btn-compact { min-width: auto; height: 36px; padding: 0 18px; font-size: 13px; }
+
+/* SPLIT PLAY BUTTON & PROFILE LAUNCH MENU */
+.play-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 9px;
+}
+
+.play-split.has-caret {
+  box-shadow: 0 6px 22px rgba(232, 30, 123, 0.42);
+  transition: transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.play-split.has-caret:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 28px rgba(243, 44, 135, 0.54);
+}
+
+.play-split.has-caret .play-main {
+  min-width: 134px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transform: none;
+}
+
+.play-split.has-caret .play-main:hover {
+  transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.play-caret {
+  min-width: 36px;
+  width: 36px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.play-caret:hover {
+  transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.caret-svg {
+  transition: transform 0.18s ease;
+}
+
+.play-caret.open .caret-svg {
+  transform: rotate(180deg);
+}
+
+.play-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 280px;
+  max-width: 340px;
+  background: rgba(20, 20, 28, 0.97);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  padding: 6px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  z-index: 80;
+  animation: menuDrop 0.14s ease-out;
+}
+
+@keyframes menuDrop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.pm-head {
+  padding: 6px 10px 5px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pm-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.pm-item:hover {
+  background: rgba(232, 30, 123, 0.16);
+}
+
+.pm-play-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s;
+}
+
+.pm-item:hover .pm-play-ico {
+  background: var(--accent);
+  color: #fff;
+}
+
+.pm-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pm-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.pm-active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 7px rgba(56, 217, 163, 0.75);
+  flex-shrink: 0;
+}
+
+.pm-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-empty {
+  padding: 10px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.pm-div {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 5px 4px;
+}
+
+.pm-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent-hi);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.pm-footer:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
 
 .btn-glass {
   display: inline-flex;

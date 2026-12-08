@@ -215,7 +215,15 @@
     const tbDot = $('tb-status-dot');
     const liveDot = $('tab-live-dot');
     const playBtn = $('btn-play');
+    const playSplit = $('play-split');
+    const playCaret = $('btn-play-menu');
     playBtn.disabled = state.busy;
+    playCaret.disabled = state.busy;
+
+    const canPlay = !state.running && st.larp_exe_exists && st.game_exe_exists;
+    playCaret.classList.toggle('hidden', !canPlay);
+    playSplit.classList.toggle('has-caret', canPlay);
+    if (!canPlay) closePlayMenu();
 
     if (state.running) {
       playBtn.classList.add('running');
@@ -454,6 +462,92 @@
       ovSel.innerHTML =
         `<option value="">${active ? `Profile: ${esc(active)}` : 'Switch profile…'}</option>` +
         list.map(p => `<option value="${esc(p.name)}" ${p.name === active ? 'selected' : ''}>Profile: ${esc(p.name)}</option>`).join('');
+    }
+
+    renderPlayProfileMenu();
+  }
+
+  function closePlayMenu() {
+    $('play-profile-menu').classList.add('hidden');
+    $('btn-play-menu').classList.remove('open');
+    $('btn-play-menu').setAttribute('aria-expanded', 'false');
+  }
+
+  function renderPlayProfileMenu() {
+    const menu = $('play-profile-menu');
+    const cfg = state.config;
+    if (!menu || !cfg) return;
+    const list = cfg.profiles || [];
+    const active = (cfg.active_profile || '').toLowerCase();
+
+    let bodyHtml = '';
+    if (!list.length) {
+      bodyHtml = `<div class="pm-empty">No saved profiles yet. Save your Main config in <strong>Graphics &rarr; Saved Profiles</strong> to launch directly with any profile.</div>`;
+    } else {
+      bodyHtml = list.map(p => {
+        const isAct = p.name.toLowerCase() === active;
+        const profStr = p.console_profile === 'series-x' ? 'Series X' : 'Series S';
+        const fpsStr = p.frame_rate === 'default' ? 'Default FPS' : `${p.frame_rate} FPS`;
+        const budStr = p.stream_budget === 'default' ? 'Default MB' : `${p.stream_budget} MB`;
+        const gfx = p.graphics || {};
+        const up = gfx.upscaler && gfx.upscaler !== 'default'
+          ? `${gfx.upscaler.toUpperCase()}${gfx.upscaler_mode && gfx.upscaler_mode !== 'default' ? ' ' + gfx.upscaler_mode : ''}`
+          : '';
+        const meta = [profStr, fpsStr, budStr, up].filter(Boolean).join(' · ');
+        return `
+          <button class="pm-item" data-launch-profile="${esc(p.name)}" role="menuitem">
+            <span class="pm-play-ico">${SVG_PLAY}</span>
+            <div class="pm-body">
+              <div class="pm-name">
+                <span>${esc(p.name)}</span>
+                ${isAct ? '<span class="pm-active-dot" title="Active profile"></span>' : ''}
+              </div>
+              <div class="pm-meta">${esc(meta)}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    menu.innerHTML = `
+      <div class="pm-head">Launch with profile</div>
+      ${bodyHtml}
+      <div class="pm-div"></div>
+      <button class="pm-footer" id="btn-pm-manage">
+        <span>Manage / Save Profiles</span>
+        <span>&rarr;</span>
+      </button>
+    `;
+
+    menu.querySelectorAll('[data-launch-profile]').forEach(btn => {
+      btn.onclick = async () => {
+        const name = btn.dataset.launchProfile;
+        closePlayMenu();
+        if (state.busy || state.running) return;
+        try {
+          const res = await invoke('apply_profile', { name });
+          state.config = res.config;
+          state.status = res.status;
+          state.graphics = res.graphics || {};
+          renderAll();
+          await invoke('launch_game');
+          state.running = true;
+          renderAll();
+          toast(`Launching LarpCity with profile '${name}'…`);
+        } catch (e) {
+          toast(`Launch failed: ${e}`, 'err');
+        }
+      };
+    });
+
+    const manageBtn = $('btn-pm-manage');
+    if (manageBtn) {
+      manageBtn.onclick = () => {
+        closePlayMenu();
+        openSettings(false);
+        document.querySelector('.tab[data-tab="graphics"]').click();
+        setTimeout(() => $('inp-profile-name').focus(), 60);
+      };
     }
   }
 
@@ -818,6 +912,27 @@
       };
     });
 
+    // Split Play button profile dropdown
+    $('btn-play-menu').onclick = (e) => {
+      e.stopPropagation();
+      const menu = $('play-profile-menu');
+      const isOpen = !menu.classList.contains('hidden');
+      if (isOpen) {
+        closePlayMenu();
+      } else {
+        renderPlayProfileMenu();
+        menu.classList.remove('hidden');
+        $('btn-play-menu').classList.add('open');
+        $('btn-play-menu').setAttribute('aria-expanded', 'true');
+      }
+    };
+    document.addEventListener('click', (e) => {
+      if (!$('play-split').contains(e.target)) closePlayMenu();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePlayMenu();
+    });
+
     // Dynamic Hero Primary CTA
     $('btn-play').onclick = async () => {
       if (state.busy) return;
@@ -924,7 +1039,7 @@
 
     // Profiles management
     $('btn-overview-manage-profiles').onclick = () => {
-      document.querySelector('.tab[data-tab="launch"]').click();
+      document.querySelector('.tab[data-tab="graphics"]').click();
       setTimeout(() => $('inp-profile-name').focus(), 60);
     };
     $('sel-overview-profile').onchange = async () => {
