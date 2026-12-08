@@ -500,3 +500,87 @@ pub fn apply_nv_profile(larp_dir: &str, mb: u32) -> Result<String, String> {
     }
     Ok(format!("Applied NVIDIA shader heap: {mb} MiB"))
 }
+
+/// Cleans up leftover `*.exe.old` file from a previous self-update.
+pub fn cleanup_old_launcher_exe() {
+    if let Ok(cur) = std::env::current_exe() {
+        let old = cur.with_extension("exe.old");
+        if old.exists() {
+            let _ = fs::remove_file(old);
+        }
+    }
+}
+
+/// Downloads the latest LarpCityLauncher.exe, verifies SHA-256 if available,
+/// swaps the running binary via atomic rename, and launches the new executable.
+pub fn self_update_launcher(
+    exe_url: &str,
+    sha256_url: Option<&str>,
+    latest_version: &str,
+    on_progress: ProgressFn<'_>,
+) -> Result<PathBuf, String> {
+    let current_exe =
+        std::env::current_exe().map_err(|e| format!("Cannot locate current exe: {e}"))?;
+    let exe_dir = current_exe
+        .parent()
+        .ok_or_else(|| "Cannot determine executable directory".to_string())?;
+
+    let new_exe = exe_dir.join("LarpCityLauncher.exe.new");
+    let old_exe = current_exe.with_extension("exe.old");
+
+    let got_sha = download_with_progress(
+        exe_url,
+        &new_exe,
+        &format!("LarpCityLauncher {latest_version}"),
+        on_progress,
+    )?;
+
+    if let Some(s_url) = sha256_url {
+        on_progress(86, "Verifying SHA-256 checksum...");
+        let client = http_client()?;
+        if let Ok(resp) = client.get(s_url).send() {
+            if resp.status().is_success() {
+                if let Ok(text) = resp.text() {
+                    if let Some(expected) = text
+                        .split(|c: char| !c.is_ascii_hexdigit())
+                        .find(|tok| tok.len() == 64)
+                    {
+                        if !got_sha.eq_ignore_ascii_case(expected) {
+                            let _ = fs::remove_file(&new_exe);
+                            return Err(format!(
+                                "Launcher SHA-256 mismatch!\nExpected: {}\nGot:      {}",
+                                expected.to_uppercase(),
+                                got_sha
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    on_progress(94, "Replacing executable and restarting...");
+    if old_exe.exists() {
+        let _ = fs::remove_file(&old_exe);
+    }
+
+    // Windows allows renaming a currently running .exe, then placing the new .exe in its path
+    fs::rename(&current_exe, &old_exe).map_err(|e| {
+        let _ = fs::remove_file(&new_exe);
+        format!("Cannot replace running exe (check folder permissions): {e}")
+    })?;
+
+    if let Err(e) = fs::rename(&new_exe, &current_exe) {
+        // Rollback so user is never left without their exe
+        let _ = fs::rename(&old_exe, &current_exe);
+        let _ = fs::remove_file(&new_exe);
+        return Err(format!("Failed moving updated exe into place: {e}"));
+    }
+
+    on_progress(100, &format!("Restarting into {latest_version}..."));
+    Command::new(&current_exe)
+        .spawn()
+        .map_err(|e| format!("Updated successfully, but failed to auto-restart: {e}"))?;
+
+    Ok(current_exe)
+}

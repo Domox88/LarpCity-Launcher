@@ -14,11 +14,11 @@ use config::{
     reset_untested_graphics, save_config, save_profile_snapshot, write_graphics_settings,
     LauncherConfig, SavedProfile,
 };
-use github::{check_updates, ReleaseInfo};
+use github::{check_launcher_update, check_updates, LauncherUpdateInfo, ReleaseInfo};
 use hardware::detect_hardware;
 use installer::{
-    apply_nv_profile, install_dlss_or_fsr, install_mfg_unlocker, install_or_update_larp,
-    install_streamline,
+    apply_nv_profile, cleanup_old_launcher_exe, install_dlss_or_fsr, install_mfg_unlocker,
+    install_or_update_larp, install_streamline, self_update_launcher,
 };
 use runner::{read_tail_log, GameRunner};
 use serde::Deserialize;
@@ -73,6 +73,7 @@ fn send_response(proxy: &EventLoopProxy<UserEvent>, id: Option<u64>, ok: bool, p
 }
 
 fn main() -> wry::Result<()> {
+    cleanup_old_launcher_exe();
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -89,6 +90,7 @@ fn main() -> wry::Result<()> {
 
     let state_cfg = Arc::new(Mutex::new(load_config()));
     let state_releases: Arc<Mutex<Vec<ReleaseInfo>>> = Arc::new(Mutex::new(Vec::new()));
+    let state_launcher_upd: Arc<Mutex<Option<LauncherUpdateInfo>>> = Arc::new(Mutex::new(None));
     let game_runner = GameRunner::default();
 
     let styles_with_bg = STYLES_CSS.replace("/*__HERO_BG__*/", HERO_BG_DATA_URI);
@@ -99,6 +101,7 @@ fn main() -> wry::Result<()> {
     let ipc_proxy = proxy.clone();
     let ipc_cfg = state_cfg.clone();
     let ipc_releases = state_releases.clone();
+    let ipc_lupd = state_launcher_upd.clone();
     let ipc_runner = game_runner.clone();
 
     let wv_data_dir = {
@@ -132,6 +135,7 @@ fn main() -> wry::Result<()> {
             let proxy = ipc_proxy.clone();
             let cfg_arc = ipc_cfg.clone();
             let rel_arc = ipc_releases.clone();
+            let lupd_arc = ipc_lupd.clone();
             let runner = ipc_runner.clone();
 
             if matches!(
@@ -143,7 +147,7 @@ fn main() -> wry::Result<()> {
             }
 
             thread::spawn(move || {
-                handle_command(parsed, &proxy, &cfg_arc, &rel_arc, &runner);
+                handle_command(parsed, &proxy, &cfg_arc, &rel_arc, &lupd_arc, &runner);
             });
         })
         .build(&window)?;
@@ -179,6 +183,7 @@ fn handle_command(
     proxy: &EventLoopProxy<UserEvent>,
     cfg_arc: &Arc<Mutex<LauncherConfig>>,
     rel_arc: &Arc<Mutex<Vec<ReleaseInfo>>>,
+    lupd_arc: &Arc<Mutex<Option<LauncherUpdateInfo>>>,
     runner: &GameRunner,
 ) {
     let id = msg.id;
@@ -194,6 +199,7 @@ fn handle_command(
                 id,
                 true,
                 json!({
+                    "launcher_version": format!("v{}", env!("CARGO_PKG_VERSION")),
                     "config": cfg,
                     "status": status,
                     "graphics": gfx,
@@ -201,9 +207,10 @@ fn handle_command(
                     "running": running,
                 }),
             );
-            // Detect hardware & build tools asynchronously for instant startup
+            // Detect hardware, build tools, and launcher updates async for instant startup
             let p2 = proxy.clone();
             let cfg_clone = cfg_arc.clone();
+            let lupd_clone = lupd_arc.clone();
             let ldir = cfg.larp_dir.clone();
             thread::spawn(move || {
                 let hw = detect_hardware(&ldir);
@@ -222,6 +229,10 @@ fn handle_command(
                 }
                 let tools = check_build_tools();
                 send_event(&p2, "build_tools", serde_json::to_value(tools).unwrap_or(Value::Null));
+                if let Ok(lu) = check_launcher_update() {
+                    *lupd_clone.lock().unwrap() = Some(lu.clone());
+                    send_event(&p2, "launcher_update", serde_json::to_value(lu).unwrap_or(Value::Null));
+                }
             });
         }
         "refresh_status" => {
@@ -312,6 +323,66 @@ fn handle_command(
         "auto_find_game" => {
             let found = auto_find_game_dir();
             send_response(proxy, id, true, json!({ "path": found }));
+        }
+        "check_launcher_update" => match check_launcher_update() {
+            Ok(lu) => {
+                *lupd_arc.lock().unwrap() = Some(lu.clone());
+                send_response(
+                    proxy,
+                    id,
+                    true,
+                    serde_json::to_value(lu).unwrap_or(Value::Null),
+                );
+            }
+            Err(e) => send_response(proxy, id, false, json!(e)),
+        },
+        "self_update_launcher" => {
+            let cached = lupd_arc.lock().unwrap().clone();
+            let info = match cached {
+                Some(i) if i.exe_url.is_some() => i,
+                _ => match check_launcher_update() {
+                    Ok(i) => {
+                        *lupd_arc.lock().unwrap() = Some(i.clone());
+                        i
+                    }
+                    Err(e) => {
+                        send_response(proxy, id, false, json!(e));
+                        return;
+                    }
+                },
+            };
+            let exe_url = match info.exe_url.as_deref() {
+                Some(u) => u.to_string(),
+                None => {
+                    send_response(proxy, id, false, json!("Latest GitHub release has no .exe asset yet."));
+                    return;
+                }
+            };
+            let sha_url = info.sha256_url.clone();
+            let ver = info.latest_version.clone();
+            let p_prog = proxy.clone();
+            let cb = move |pct: u8, text: &str| {
+                send_event(
+                    &p_prog,
+                    "progress",
+                    json!({ "task": "self_update", "percent": pct, "text": text }),
+                );
+            };
+            match self_update_launcher(&exe_url, sha_url.as_deref(), &ver, &cb) {
+                Ok(_) => {
+                    send_response(proxy, id, true, json!({ "restarting": true }));
+                    thread::sleep(std::time::Duration::from_millis(250));
+                    let _ = proxy.send_event(UserEvent::WindowCmd("win_close".into()));
+                }
+                Err(e) => {
+                    send_event(
+                        proxy,
+                        "progress",
+                        json!({ "task": "self_update", "percent": 0, "text": "" }),
+                    );
+                    send_response(proxy, id, false, json!(e));
+                }
+            }
         }
         "check_updates" => {
             let channel = {

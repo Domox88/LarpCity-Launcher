@@ -119,6 +119,33 @@ html, body {
   height: 100%;
 }
 
+.tb-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  margin-right: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 110, 178, 0.48);
+  background: linear-gradient(180deg, rgba(243, 44, 135, 0.88) 0%, rgba(208, 20, 104, 0.92) 100%);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(232, 30, 123, 0.35);
+  transition: filter 0.14s, transform 0.1s;
+}
+
+.tb-update-btn:hover {
+  filter: brightness(1.1);
+}
+
+.tb-update-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tb-settings-btn {
   display: inline-flex;
   align-items: center;

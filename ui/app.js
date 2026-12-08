@@ -29,6 +29,8 @@
   const BUDGET_PRESETS = ['default', '1500', '2000', '2500', '3000', '3500', '4000', '4500', '5000', '6000'];
 
   let state = {
+    launcherVersion: 'v1.1.0',
+    launcherUpdate: null,
     config: null,
     status: null,
     graphics: {},
@@ -145,6 +147,9 @@
     } else if (ev.event === 'build_tools') {
       state.buildTools = ev.data;
       renderBuildTools();
+    } else if (ev.event === 'launcher_update') {
+      state.launcherUpdate = ev.data;
+      renderLauncherUpdate();
     } else if (ev.event === 'progress') {
       setProgress(ev.data.percent, ev.data.text);
     } else if (ev.event === 'log') {
@@ -588,6 +593,57 @@
     if (hDot) hDot.className = `pc-dot ${heapOk ? 'ok' : 'warn'}`;
   }
 
+  function renderLauncherUpdate() {
+    const lu = state.launcherUpdate;
+    const ver = (lu && lu.current_version) || state.launcherVersion || 'v1.1.0';
+    $('settings-launcher-ver').textContent = `LarpCity Launcher ${ver} · Native Rust + WebView2`;
+    $('set-launcher-ver-badge').textContent = ver;
+
+    const tbBtn = $('btn-tb-launcher-update');
+    const setBtn = $('btn-self-update');
+    const notesBtn = $('btn-launcher-notes');
+    const desc = $('set-launcher-upd-desc');
+
+    if (!lu) {
+      tbBtn.classList.add('hidden');
+      setBtn.classList.add('hidden');
+      notesBtn.classList.add('hidden');
+      desc.textContent = 'Click "Check now" to check Domox88/LarpCity-Launcher for updates.';
+      return;
+    }
+
+    if (lu.update_available) {
+      $('tb-launcher-update-label').textContent = `Update Launcher ${lu.latest_version}`;
+      tbBtn.classList.remove('hidden');
+      setBtn.textContent = `Update to ${lu.latest_version} & Restart`;
+      setBtn.classList.remove('hidden');
+      notesBtn.classList.toggle('hidden', !lu.html_url);
+      desc.textContent = `New launcher version ${lu.latest_version} is available on GitHub (installed: ${lu.current_version}).`;
+    } else {
+      tbBtn.classList.add('hidden');
+      setBtn.classList.add('hidden');
+      notesBtn.classList.toggle('hidden', !lu.html_url);
+      desc.textContent = `Launcher is up to date (${lu.current_version}).`;
+    }
+  }
+
+  async function doSelfUpdateLauncher() {
+    if (state.busy) return;
+    state.busy = true;
+    $('btn-tb-launcher-update').disabled = true;
+    $('btn-self-update').disabled = true;
+    openSettings(false);
+    toast('Downloading launcher update & restarting…');
+    try {
+      await invoke('self_update_launcher');
+    } catch (e) {
+      toast(`Launcher update failed: ${e}`, 'err');
+      state.busy = false;
+      $('btn-tb-launcher-update').disabled = false;
+      $('btn-self-update').disabled = false;
+    }
+  }
+
   function renderBuildTools() {
     const t = state.buildTools;
     if (!t) return;
@@ -897,8 +953,27 @@
     });
     $('drag-region').addEventListener('dblclick', () => invoke('win_maximize'));
 
-    // Settings page toggles
+    // Settings page toggles & launcher self-update
     $('btn-toggle-settings').onclick = () => openSettings(!state.settingsOpen);
+    $('btn-tb-launcher-update').onclick = () => doSelfUpdateLauncher();
+    $('btn-self-update').onclick = () => doSelfUpdateLauncher();
+    $('btn-launcher-notes').onclick = () => {
+      if (state.launcherUpdate && state.launcherUpdate.html_url) {
+        invoke('open_path', { path: state.launcherUpdate.html_url });
+      }
+    };
+    $('btn-check-launcher-upd').onclick = async () => {
+      try {
+        $('set-launcher-upd-desc').textContent = 'Checking GitHub…';
+        const lu = await invoke('check_launcher_update');
+        state.launcherUpdate = lu;
+        renderLauncherUpdate();
+        toast(lu.update_available ? `Launcher ${lu.latest_version} is available!` : `Launcher is up to date (${lu.current_version})`);
+      } catch (e) {
+        $('set-launcher-upd-desc').textContent = `Check failed: ${e}`;
+        toast(`Check failed: ${e}`, 'err');
+      }
+    };
     $('btn-hero-settings').onclick = () => openSettings(true);
     $('btn-settings-back').onclick = () => openSettings(false);
     $('btn-details-settings').onclick = () => openSettings(true);
@@ -1294,12 +1369,14 @@
     bindEvents();
     try {
       const res = await invoke('init_state');
+      if (res.launcher_version) state.launcherVersion = res.launcher_version;
       state.config = res.config;
       state.status = res.status;
       state.graphics = res.graphics || {};
       state.logs = res.logs || [];
       state.running = !!res.running;
       renderAll();
+      renderLauncherUpdate();
       renderLogs();
       if (state.config.auto_check_updates) {
         doCheckUpdates(true);

@@ -1,6 +1,60 @@
 use serde::{Deserialize, Serialize};
 
 const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=25";
+const LAUNCHER_LATEST_API: &str = "https://api.github.com/repos/Domox88/LarpCity-Launcher/releases/latest";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LauncherUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub exe_url: Option<String>,
+    pub sha256_url: Option<String>,
+    pub html_url: String,
+    pub notes: String,
+}
+
+pub fn check_launcher_update() -> Result<LauncherUpdateInfo, String> {
+    let current_version = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let client = http_client()?;
+    let resp = client
+        .get(LAUNCHER_LATEST_API)
+        .send()
+        .map_err(|e| format!("Launcher update check failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub API returned HTTP {}", resp.status()));
+    }
+
+    let rel: GhRelease = resp
+        .json()
+        .map_err(|e| format!("Failed parsing launcher release JSON: {e}"))?;
+
+    let latest_version = rel.tag_name.clone();
+    let exe_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name.to_lowercase().ends_with(".exe"))
+        .map(|a| a.browser_download_url.clone());
+    let sha256_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt"))
+        .map(|a| a.browser_download_url.clone());
+
+    let update_available =
+        exe_url.is_some() && parse_semver(&latest_version) > parse_semver(&current_version);
+
+    Ok(LauncherUpdateInfo {
+        current_version,
+        latest_version,
+        update_available,
+        exe_url,
+        sha256_url,
+        html_url: rel.html_url,
+        notes: rel.body.unwrap_or_default(),
+    })
+}
 
 #[derive(Debug, Clone, Deserialize)]
 struct GhAsset {
