@@ -74,7 +74,11 @@ impl GameRunner {
             ));
         }
 
+        let cache_dir = larp_dir.join("cache");
+        let data_dir = larp_dir.join("data");
         let logs_dir = larp_dir.join("logs");
+        let _ = fs::create_dir_all(&cache_dir);
+        let _ = fs::create_dir_all(&data_dir);
         let _ = fs::create_dir_all(&logs_dir);
         let play_log_path = logs_dir.join("play.log");
         let log_file = Arc::new(Mutex::new(
@@ -92,6 +96,30 @@ impl GameRunner {
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
 
+        // Clear any inherited LARP_* variables from the parent shell
+        for (k, _) in std::env::vars() {
+            if k.starts_with("LARP_") {
+                cmd.env_remove(k);
+            }
+        }
+
+        // Core runtime directory variables (matching bin\launch.ps1)
+        cmd.env("LARP_GAME_DIR", game_dir);
+        cmd.env("LARP_CACHE_DIR", &cache_dir);
+        cmd.env("LARP_DATA_DIR", &data_dir);
+        let dlss_dir = larp_dir.join("bin").join("dlss");
+        if dlss_dir.exists() {
+            cmd.env("LARP_DLSS_PATH", &dlss_dir);
+        }
+        let fsr_dir = larp_dir.join("bin").join("fsr");
+        if fsr_dir.exists() {
+            cmd.env("LARP_FSR_PATH", &fsr_dir);
+        }
+
+        // Exact CLI syntax: larp.exe run <EXE> --execute --console <profile> [--stream-budget <MB>] [-- -skipToIIS]
+        cmd.arg("run");
+        cmd.arg(game_exe.to_string_lossy().to_string());
+        cmd.arg("--execute");
         if cfg.console_profile == "series-s" {
             cmd.args(["--console", "series-s"]);
         } else {
@@ -103,16 +131,12 @@ impl GameRunner {
             cmd.args(["--stream-budget", sb]);
         }
 
-        cmd.arg(game_exe.to_string_lossy().to_string());
-
         if cfg.skip_intro {
-            cmd.arg("-skipToIIS");
+            cmd.args(["--", "-skipToIIS"]);
         }
 
         if cfg.frame_rate != "default" && !cfg.frame_rate.is_empty() {
             cmd.env("LARP_FRAME_RATE", &cfg.frame_rate);
-        } else {
-            cmd.env_remove("LARP_FRAME_RATE");
         }
 
         for (k, v) in &cfg.env_flags {

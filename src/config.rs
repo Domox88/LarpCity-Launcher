@@ -241,7 +241,12 @@ pub fn save_config(cfg: &LauncherConfig) -> Result<(), String> {
 
 fn sync_options_ini(larp_path: &Path, frame_rate: &str, stream_budget: &str) -> Result<(), String> {
     let ini_path = larp_path.join("options.ini");
-    let fr = if frame_rate == "default" { "30" } else { frame_rate };
+    // Keep options.ini compatible with bin\launch.ps1 (which validates 30/40/60)
+    let fr = match frame_rate {
+        "30" => "30",
+        "40" => "40",
+        _ => "60",
+    };
     let sb = if stream_budget.trim().is_empty() {
         "default"
     } else {
