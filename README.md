@@ -1,15 +1,16 @@
-# LarpCity Launcher (Public Edition)
+# LarpCity Launcher
 
-Lightweight, native **Rust + Windows WebView2** desktop launcher for **[LarpCity (`larpcity/larp`)](https://github.com/larpcity/larp)** (~3.7 MB single `.exe`, ~38 MB RAM, zero Electron bloat).
+Lightweight, native **Rust + Windows WebView2** desktop launcher for **[LarpCity (`larpcity/larp`)](https://github.com/larpcity/larp)** (~4 MB single standalone `.exe`, ~38 MB RAM, zero Electron bloat).
 
 ## Features
-- **1-Click Install & Auto-Updater:** Downloads official Windows NVIDIA `FULL` or `UPDATE` packages directly from `larpcity/larp` GitHub Releases with automatic **SHA-256 verification**.
-- **Release Channels:** Switch between **Stable** (official releases) and **Experimental** (includes release candidates & pre-releases).
-- **Combined Pending Changelogs:** View the latest release notes or a combined timeline of all pending updates when multiple versions behind.
-- **Build from Source / PR (Optional):** Clone `larpcity/larp` (`main`, any branch/tag, or any GitHub PR `#number`), compile `larp.exe` + replacement shaders via `cargo build --release -p larp`, and automatically bootstrap required runtime DLLs (`D3D12`, `dlss`, `fsr`) if missing.
-- **Smart First-Run Auto-Defaults:** Detects GPU & VRAM on first launch and picks safe stream budget and console profile defaults automatically.
-- **Pre-Launch Config & Graphics Editor:** Dropdown menus for all major `LARP_*` startup flags, console profile, frame-rate cap, stream budget presets, plus direct `settings.ini` editor with quick presets and 1-click `[untested]` reset.
-- **1-Click Component & DLL Installers:** Automatically fetch & install official **NVIDIA DLSS**, **AMD FSR**, **NVIDIA Streamline SDK**, **MFG Unlocker** (RTX 30 DLSS-FG), and apply the **NVIDIA Shader Heap** (`nv-profile`).
+- **Automatic AMD & NVIDIA GPU Detection:** Detects your discrete GPU and true 64-bit VRAM automatically, picking the matching **Windows AMD** or **Windows NVIDIA** build track from `larpcity/larp` (with manual `Auto / NVIDIA / AMD` switching in Updates & Settings).
+- **1-Click Install & Auto-Updater:** Downloads official `FULL` or `UPDATE` packages directly from `larpcity/larp` GitHub Releases with automatic **SHA-256 verification** while preserving your saves, settings, and shader cache.
+- **Release Channels & Combined Pending Changelogs:** Switch between **Stable** and **Experimental** (RCs / pre-releases), and view either the latest release notes or a combined changelog across all pending updates.
+- **Built-In Launcher Self-Updater:** Automatically checks for new `LarpCityLauncher` releases on GitHub and updates + restarts itself in 1 click with SHA-256 verification.
+- **Saved Config Profiles & Split Play Button:** Save snapshots of your Launch Options + Graphics (`settings.ini`) settings (e.g. a `Main` profile vs. test configs), import/export as JSON, and launch directly with any profile from the Play button dropdown.
+- **Pre-Launch Config & Live-Synced Graphics Editor:** Toggles & dropdowns for `options.ini`, console profile, expanded FPS caps, stream budget presets, and `LARP_*` flags, plus a direct `settings.ini` editor that auto-syncs in-game `F10` changes back into the launcher.
+- **1-Click Component & DLL Installers:** Automatically fetch & install official **NVIDIA DLSS**, **AMD FSR**, **NVIDIA Streamline SDK** (production `bin/x64` DLLs), **MFG Unlocker** (RTX 30 DLSS-FG), and apply the **NVIDIA Shader Heap** (`nv-profile`).
+- **Build from Source / PR (Optional):** Developer section in Settings checks prerequisites (`git`, `cargo`, MSVC, Windows SDK `dxc`) with direct download links, clones `larpcity/larp` (`main`, any branch/tag, or any GitHub PR `#number`), compiles `larp.exe` + shaders, and bootstraps missing runtime DLLs automatically.
 - **Live Activity Log:** Real-time `larp.exe` stdout/stderr streaming and `logs\play.log` filtering.
 
 ## Requirements
