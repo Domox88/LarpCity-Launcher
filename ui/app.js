@@ -138,8 +138,21 @@
 
   window.__larpEvent = (ev) => {
     if (ev.event === 'hardware') {
+      const prevTrack = state.hardware ? state.hardware.recommended_track : null;
       state.hardware = ev.data;
       renderHardware();
+      renderAll();
+      // If Auto GPU track detected AMD (or changed), immediately refresh updates for that track
+      if (
+        state.config &&
+        (state.config.gpu_track || 'auto') === 'auto' &&
+        ev.data &&
+        ev.data.recommended_track &&
+        ev.data.recommended_track !== prevTrack &&
+        state.config.auto_check_updates
+      ) {
+        doCheckUpdates(true);
+      }
     } else if (ev.event === 'config_autotuned') {
       state.config = ev.data;
       renderAll();
@@ -211,6 +224,8 @@
     if (!cfg || !st) return;
 
     // Hero badges & metrics
+    const resolvedTrack = getResolvedTrack();
+    $('hero-track-label').textContent = resolvedTrack === 'amd' ? 'AMD' : 'NVIDIA';
     $('hero-version-badge').textContent = st.larp_exe_exists ? (st.installed_version || 'Installed') : 'Not Installed';
     $('hero-channel-label').textContent = cfg.release_channel === 'experimental' ? 'Experimental' : 'Stable';
     $('metric-fps').textContent = st.last_avg_fps ? `${st.last_avg_fps} fps` : '-- fps';
@@ -422,14 +437,24 @@
     const bundleBtn = document.querySelector('[data-install="dlss_fsr"]');
     if (bundleBtn) bundleBtn.classList.toggle('hidden', dlssOk && fsrOk);
 
-    // Settings & Updates channel selectors
+    // Settings & Updates channel & GPU track selectors
     const ch = cfg.release_channel || 'stable';
+    const tr = cfg.gpu_track || 'auto';
     $('opt-channel-upd').value = ch;
+    $('opt-track-upd').value = tr;
     document.querySelectorAll('[data-channel]').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
+    document.querySelectorAll('[data-track]').forEach(b => b.classList.toggle('active', b.dataset.track === tr));
     $('opt-autocheck').checked = !!cfg.auto_check_updates;
 
     // Saved Profiles UI (Launch options + Overview quick switcher)
     renderProfiles();
+  }
+
+  function getResolvedTrack() {
+    const cfgTrack = (state.config && state.config.gpu_track) || 'auto';
+    if (cfgTrack === 'amd') return 'amd';
+    if (cfgTrack === 'nvidia') return 'nvidia';
+    return (state.hardware && state.hardware.recommended_track) || 'nvidia';
   }
 
   function renderProfiles() {
@@ -586,8 +611,13 @@
     $('hw-ram').textContent = hw.ram_gb ? `${hw.ram_gb} GB` : 'Unknown';
     $('hw-cpu').textContent = `${hw.cpu_name}${hw.cpu_threads ? ` (${hw.cpu_threads}T)` : ''}`;
     $('hw-driver').textContent = hw.driver_version || 'Unknown';
+    $('hw-track').textContent = hw.recommended_track === 'amd' ? 'AMD (Auto)' : 'NVIDIA (Auto)';
     $('hw-heap').textContent = hw.nv_shader_heap || 'Unknown';
     $('pc-rec-note').textContent = hw.recommendation_note || '';
+    const autoOpt = $('opt-track-auto-lbl');
+    if (autoOpt) {
+      autoOpt.textContent = `Auto (Detected: ${hw.recommended_track === 'amd' ? 'AMD' : 'NVIDIA'})`;
+    }
 
     const heapOk = (hw.nv_shader_heap || '').includes('1024') || (hw.nv_shader_heap || '').includes('2048');
     const pHeap = $('pill-heap');
@@ -698,7 +728,8 @@
       statusBox.classList.add('has-update');
       $('hero-update-text').textContent = 'Releases';
       $('upd-headline').textContent = `Ready to install LarpCity ${u.latest_version}`;
-      $('upd-meta').textContent = `Channel: ${u.channel} · Official FULL Windows NVIDIA package with SHA-256 verification.`;
+      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      $('upd-meta').textContent = `Track: ${trackLabel} · Channel: ${u.channel} · Official FULL Windows ${trackLabel} package with SHA-256 verification.`;
       instBtn.textContent = `Install ${u.latest_version}`;
       instBtn.classList.remove('hidden');
     } else if (u.update_available) {
@@ -711,7 +742,8 @@
       $('hero-update-text').textContent = `Update → ${u.latest_version}`;
       $('upd-headline').textContent = `Update available: ${u.installed_version} → ${u.latest_version} (${u.pending_count} release${u.pending_count > 1 ? 's' : ''} behind)`;
       const impact = u.latest_release ? u.latest_release.cache_impact : 'UNKNOWN';
-      $('upd-meta').textContent = `Channel: ${u.channel} · Shader cache impact: ${impact}${impact === 'FULL' ? ' (one-time recompile on first launch)' : impact === 'NONE' ? ' (reuses existing cache!)' : ''}`;
+      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      $('upd-meta').textContent = `Track: ${trackLabel} · Channel: ${u.channel} · Shader cache impact: ${impact}${impact === 'FULL' ? ' (one-time recompile on first launch)' : impact === 'NONE' ? ' (reuses existing cache!)' : ''}`;
       instBtn.textContent = `Update to ${u.latest_version}`;
       instBtn.classList.remove('hidden');
     } else {
@@ -720,8 +752,9 @@
       heroUpdBtn.classList.remove('highlight');
       statusBox.classList.remove('has-update');
       $('hero-update-text').textContent = 'Up to date';
-      $('upd-headline').textContent = `Up to date on ${u.channel} (${u.installed_version})`;
-      $('upd-meta').textContent = `Latest on ${u.channel}: ${u.latest_version}`;
+      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      $('upd-headline').textContent = `Up to date on ${trackLabel} / ${u.channel} (${u.installed_version})`;
+      $('upd-meta').textContent = `Latest on ${trackLabel} (${u.channel}): ${u.latest_version}`;
       instBtn.classList.add('hidden');
     }
 
@@ -856,6 +889,7 @@
 
     cfg.skip_intro = $('opt-skip-intro').checked;
     cfg.release_channel = $('opt-channel-upd').value;
+    cfg.gpu_track = $('opt-track-upd').value || 'auto';
     cfg.auto_check_updates = $('opt-autocheck').checked;
     cfg.extra_env = $('opt-extra-env').value;
     cfg.env_flags = cfg.env_flags || {};
@@ -914,11 +948,15 @@
   async function doCheckUpdates(silent = false) {
     try {
       $('hero-update-text').textContent = 'Checking…';
-      const res = await invoke('check_updates', { channel: state.config.release_channel });
+      const res = await invoke('check_updates', {
+        channel: state.config.release_channel,
+        gpu_track: state.config.gpu_track || 'auto',
+      });
       state.updates = res;
       renderUpdates();
       if (!silent) {
-        toast(res.update_available ? `Update ${res.latest_version} available!` : `Latest on ${res.channel}: ${res.latest_version}`);
+        const tr = (res.gpu_track || 'nvidia').toUpperCase();
+        toast(res.update_available ? `Update ${res.latest_version} (${tr}) available!` : `Latest on ${tr} (${res.channel}): ${res.latest_version}`);
       }
     } catch (e) {
       $('hero-update-text').textContent = 'Check Updates';
@@ -958,6 +996,13 @@
   async function setChannel(ch) {
     $('opt-channel-upd').value = ch;
     document.querySelectorAll('[data-channel]').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
+    await saveCurrentConfig(true);
+    await doCheckUpdates(false);
+  }
+
+  async function setGpuTrack(tr) {
+    $('opt-track-upd').value = tr;
+    document.querySelectorAll('[data-track]').forEach(b => b.classList.toggle('active', b.dataset.track === tr));
     await saveCurrentConfig(true);
     await doCheckUpdates(false);
   }
@@ -1293,10 +1338,14 @@
     $('btn-heap-1024').onclick = () => runNvProfile(1024);
     $('btn-heap-2048').onclick = () => runNvProfile(2048);
 
-    // Channel & Updates
+    // Channel, GPU Track & Updates
     $('opt-channel-upd').onchange = () => setChannel($('opt-channel-upd').value);
+    $('opt-track-upd').onchange = () => setGpuTrack($('opt-track-upd').value);
     document.querySelectorAll('[data-channel]').forEach(btn => {
       btn.onclick = () => setChannel(btn.dataset.channel);
+    });
+    document.querySelectorAll('[data-track]').forEach(btn => {
+      btn.onclick = () => setGpuTrack(btn.dataset.track);
     });
     $('opt-autocheck').onchange = () => saveCurrentConfig(true);
     $('btn-check-updates').onclick = () => doCheckUpdates(false);

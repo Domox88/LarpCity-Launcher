@@ -192,7 +192,7 @@ pub fn bootstrap_runtime_sdk(larp_dir: &str, on_progress: ProgressFn<'_>) -> Res
     fs::create_dir_all(dir.join("bin")).map_err(|e| e.to_string())?;
 
     on_progress(5, "Fetching latest FULL package for runtime SDKs (D3D12, DLSS, FSR)...");
-    let check = crate::github::check_updates("experimental", "v0.0.0")?;
+    let check = crate::github::check_updates("experimental", "nvidia", "v0.0.0")?;
     let rel = check
         .all_releases
         .iter()
@@ -250,7 +250,7 @@ pub fn install_dlss_or_fsr(
     fs::create_dir_all(dir.join("bin")).map_err(|e| e.to_string())?;
 
     on_progress(2, "Fetching latest LarpCity FULL package metadata...");
-    let check = crate::github::check_updates("experimental", "v0.0.0")?;
+    let check = crate::github::check_updates("experimental", "nvidia", "v0.0.0")?;
     let rel = check
         .all_releases
         .iter()

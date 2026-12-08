@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=25";
-const LAUNCHER_LATEST_API: &str = "https://api.github.com/repos/Domox88/LarpCity-Launcher/releases/latest";
+const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=30";
+const LAUNCHER_LATEST_API: &str =
+    "https://api.github.com/repos/Domox88/LarpCity-Launcher/releases/latest";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LauncherUpdateInfo {
@@ -12,6 +13,64 @@ pub struct LauncherUpdateInfo {
     pub sha256_url: Option<String>,
     pub html_url: String,
     pub notes: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GhAsset {
+    name: String,
+    size: u64,
+    browser_download_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GhRelease {
+    tag_name: String,
+    name: Option<String>,
+    published_at: Option<String>,
+    prerelease: bool,
+    draft: bool,
+    body: Option<String>,
+    html_url: String,
+    assets: Vec<GhAsset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReleaseInfo {
+    pub tag: String,
+    pub title: String,
+    pub published_at: String,
+    pub prerelease: bool,
+    pub gpu_track: String,    // "nvidia" | "amd"
+    pub cache_impact: String, // "NONE" | "FULL" | "PARTIAL" | "UNKNOWN"
+    pub body: String,
+    pub html_url: String,
+    pub update_url: Option<String>,
+    pub update_size: u64,
+    pub update_sha256: Option<String>,
+    pub full_url: Option<String>,
+    pub full_size: u64,
+    pub full_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCheckResult {
+    pub channel: String,
+    pub gpu_track: String, // resolved: "nvidia" | "amd"
+    pub installed_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub pending_count: usize,
+    pub latest_release: Option<ReleaseInfo>,
+    pub pending_releases: Vec<ReleaseInfo>,
+    pub all_releases: Vec<ReleaseInfo>,
+}
+
+pub fn http_client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
+        .user_agent("LarpCity-Launcher-Public/1.1")
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))
 }
 
 pub fn check_launcher_update() -> Result<LauncherUpdateInfo, String> {
@@ -56,63 +115,17 @@ pub fn check_launcher_update() -> Result<LauncherUpdateInfo, String> {
     })
 }
 
-#[derive(Debug, Clone, Deserialize)]
-struct GhAsset {
-    name: String,
-    size: u64,
-    browser_download_url: String,
-}
+pub fn check_updates(
+    channel: &str,
+    gpu_track: &str, // "nvidia" | "amd"
+    installed_version: &str,
+) -> Result<UpdateCheckResult, String> {
+    let resolved_track = if gpu_track.eq_ignore_ascii_case("amd") {
+        "amd"
+    } else {
+        "nvidia"
+    };
 
-#[derive(Debug, Clone, Deserialize)]
-struct GhRelease {
-    tag_name: String,
-    name: Option<String>,
-    published_at: Option<String>,
-    prerelease: bool,
-    draft: bool,
-    body: Option<String>,
-    html_url: String,
-    assets: Vec<GhAsset>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReleaseInfo {
-    pub tag: String,
-    pub title: String,
-    pub published_at: String,
-    pub prerelease: bool,
-    pub cache_impact: String, // "NONE" | "FULL" | "PARTIAL" | "UNKNOWN"
-    pub body: String,
-    pub html_url: String,
-    pub update_url: Option<String>,
-    pub update_size: u64,
-    pub update_sha256: Option<String>,
-    pub full_url: Option<String>,
-    pub full_size: u64,
-    pub full_sha256: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UpdateCheckResult {
-    pub channel: String,
-    pub installed_version: String,
-    pub latest_version: String,
-    pub update_available: bool,
-    pub pending_count: usize,
-    pub latest_release: Option<ReleaseInfo>,
-    pub pending_releases: Vec<ReleaseInfo>,
-    pub all_releases: Vec<ReleaseInfo>,
-}
-
-pub fn http_client() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder()
-        .user_agent("LarpCity-Launcher-Public/1.0")
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-        .map_err(|e| format!("HTTP client error: {e}"))
-}
-
-pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateCheckResult, String> {
     let client = http_client()?;
     let resp = client
         .get(LARP_RELEASES_API)
@@ -133,22 +146,46 @@ pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateChe
             continue;
         }
         let tl = r.tag_name.to_lowercase();
-        // Focus on Windows NVIDIA releases
-        if tl.contains("-amd") || tl.contains("-linux") {
-            continue;
-        }
-        if channel == "stable" && r.prerelease {
+        if tl.contains("-linux") {
             continue;
         }
 
-        let update_asset = r.assets.iter().find(|a| {
-            let n = a.name.to_lowercase();
-            n.contains("windows") && !n.contains("amd") && n.ends_with("update.zip")
-        });
-        let full_asset = r.assets.iter().find(|a| {
-            let n = a.name.to_lowercase();
-            n.contains("windows") && !n.contains("amd") && n.ends_with("full.zip")
-        });
+        let is_rc_tag = tl.contains("-rc") || tl.contains("-beta") || tl.contains("-alpha");
+
+        let (update_asset, full_asset) = if resolved_track == "amd" {
+            // AMD track: pick releases that provide Windows AMD assets (*-windows-amd-FULL/UPDATE.zip)
+            // Note: larpcity marks non-RC -amd releases as GitHub prerelease so they don't replace NVIDIA 'Latest'.
+            if channel == "stable" && is_rc_tag {
+                continue;
+            }
+            let upd = r.assets.iter().find(|a| {
+                let n = a.name.to_lowercase();
+                n.contains("windows") && n.contains("amd") && n.ends_with("update.zip")
+            });
+            let full = r.assets.iter().find(|a| {
+                let n = a.name.to_lowercase();
+                n.contains("windows") && n.contains("amd") && n.ends_with("full.zip")
+            });
+            (upd, full)
+        } else {
+            // NVIDIA track: skip -amd tags and pick Windows non-AMD assets
+            if tl.contains("-amd") {
+                continue;
+            }
+            if channel == "stable" && (r.prerelease || is_rc_tag) {
+                continue;
+            }
+            let upd = r.assets.iter().find(|a| {
+                let n = a.name.to_lowercase();
+                n.contains("windows") && !n.contains("amd") && n.ends_with("update.zip")
+            });
+            let full = r.assets.iter().find(|a| {
+                let n = a.name.to_lowercase();
+                n.contains("windows") && !n.contains("amd") && n.ends_with("full.zip")
+            });
+            (upd, full)
+        };
+
         if update_asset.is_none() && full_asset.is_none() {
             continue;
         }
@@ -162,7 +199,8 @@ pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateChe
             tag: r.tag_name.clone(),
             title: r.name.unwrap_or_else(|| r.tag_name.clone()),
             published_at: r.published_at.unwrap_or_default(),
-            prerelease: r.prerelease,
+            prerelease: is_rc_tag || (resolved_track == "nvidia" && r.prerelease),
+            gpu_track: resolved_track.to_string(),
             cache_impact,
             body,
             html_url: r.html_url,
@@ -185,11 +223,17 @@ pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateChe
         || installed_version.is_empty()
         || installed_version.starts_with("Source");
 
+    // Also treat switching between NVIDIA <-> AMD tracks as an available switch/install
+    let installed_is_amd = installed_version.to_lowercase().contains("-amd");
+    let track_mismatch = !is_uninstalled_or_dev
+        && ((resolved_track == "amd" && !installed_is_amd && !filtered.iter().any(|r| r.tag == installed_version))
+            || (resolved_track == "nvidia" && installed_is_amd));
+
     let installed_sem = parse_semver(installed_version);
     let mut pending = Vec::new();
     for rel in &filtered {
         let rel_sem = parse_semver(&rel.tag);
-        if is_uninstalled_or_dev {
+        if is_uninstalled_or_dev || track_mismatch {
             pending.push(rel.clone());
             break;
         }
@@ -212,6 +256,7 @@ pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateChe
 
     Ok(UpdateCheckResult {
         channel: channel.to_string(),
+        gpu_track: resolved_track.to_string(),
         installed_version: installed_version.to_string(),
         latest_version,
         update_available,
@@ -222,29 +267,32 @@ pub fn check_updates(channel: &str, installed_version: &str) -> Result<UpdateChe
     })
 }
 
+/// Parses version tags like `v1.2.6-rc.2`, `v1.2.4-amd`, `v1.2.3-amd.2`, `v1.2.4`.
+/// Returns `(major, minor, patch, is_not_rc, sub_num)`.
 fn parse_semver(tag: &str) -> (u32, u32, u32, u8, u32) {
-    let t = tag.trim().trim_start_matches('v');
+    let t = tag.trim().trim_start_matches('v').to_lowercase();
     let (main_part, pre_part) = match t.split_once('-') {
         Some((m, p)) => (m, Some(p)),
-        None => (t, None),
+        None => (t.as_str(), None),
     };
     let mut nums = main_part.split('.').filter_map(|s| s.parse::<u32>().ok());
     let major = nums.next().unwrap_or(0);
     let minor = nums.next().unwrap_or(0);
     let patch = nums.next().unwrap_or(0);
-    let (is_stable, rc_num) = match pre_part {
+    let (is_not_rc, sub_num) = match pre_part {
         None => (1u8, 0u32),
         Some(p) => {
+            let is_rc = p.contains("rc") || p.contains("beta") || p.contains("alpha");
             let num = p
                 .split(|c: char| !c.is_ascii_digit())
                 .filter(|s| !s.is_empty())
                 .last()
                 .and_then(|s| s.parse::<u32>().ok())
                 .unwrap_or(0);
-            (0u8, num)
+            (if is_rc { 0u8 } else { 1u8 }, num)
         }
     };
-    (major, minor, patch, is_stable, rc_num)
+    (major, minor, patch, is_not_rc, sub_num)
 }
 
 fn detect_cache_impact(body: &str) -> String {

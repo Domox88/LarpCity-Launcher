@@ -83,6 +83,7 @@
               <div class="hero-eyebrow">
                 <span class="eyebrow-org">larpcity/larp</span>
                 <span class="sep">/</span>
+                <span class="badge badge-channel" id="hero-track-label">NVIDIA</span>
                 <span class="badge badge-channel" id="hero-channel-label">Stable</span>
                 <span class="badge badge-version" id="hero-version-badge">Not Installed</span>
                 <span class="badge badge-update hidden" id="hero-update-badge">Update available</span>
@@ -286,8 +287,12 @@
                     <div class="pc-v" id="hw-cpu">…</div>
                   </div>
                   <div class="pc-row">
-                    <div class="pc-k"><span class="pc-dot"></span><span>NVIDIA driver</span></div>
+                    <div class="pc-k"><span class="pc-dot"></span><span>GPU driver</span></div>
                     <div class="pc-v tabular" id="hw-driver">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>Build track</span></div>
+                    <div class="pc-v" id="hw-track">…</div>
                   </div>
                   <div class="pc-row">
                     <div class="pc-k"><span class="pc-dot" id="hw-heap-dot"></span><span>Shader heap</span></div>
@@ -598,13 +603,21 @@
           <div class="sec-header">
             <div>
               <h2 class="sec-title">Updates &amp; Changelog</h2>
-              <p class="sec-sub">Tracks <code>larpcity/larp</code> Windows NVIDIA builds with SHA-256 verification and combined pending changelogs.</p>
+              <p class="sec-sub">Tracks <code>larpcity/larp</code> Windows NVIDIA &amp; AMD builds with SHA-256 verification and combined pending changelogs.</p>
             </div>
             <button class="btn-small btn-accent" id="btn-check-updates">Check GitHub Now</button>
           </div>
 
           <div class="card update-bar">
             <div class="update-controls">
+              <div class="field-inline">
+                <label>GPU Build Track</label>
+                <select id="opt-track-upd" class="input select">
+                  <option value="auto" id="opt-track-auto-lbl">Auto (Detect GPU)</option>
+                  <option value="nvidia">NVIDIA (Windows NVIDIA builds)</option>
+                  <option value="amd">AMD (Windows AMD builds)</option>
+                </select>
+              </div>
               <div class="field-inline">
                 <label>Release Channel</label>
                 <select id="opt-channel-upd" class="input select">
@@ -739,6 +752,17 @@
           <div class="set-sec-title mt-28">Updates</div>
           <p class="set-sec-sub">Control which GitHub releases from <code>larpcity/larp</code> the launcher tracks.</p>
           <div class="card row-list">
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">GPU build track</div>
+                <div class="s-desc">Auto detects your GPU vendor and picks the matching AMD or NVIDIA Windows build automatically.</div>
+              </div>
+              <div class="seg-group" id="seg-track">
+                <button class="seg" data-track="auto">Auto</button>
+                <button class="seg" data-track="nvidia">NVIDIA</button>
+                <button class="seg" data-track="amd">AMD</button>
+              </div>
+            </div>
             <div class="s-row">
               <div class="s-info">
                 <div class="s-title">Release channel</div>

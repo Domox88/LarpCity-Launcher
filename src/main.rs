@@ -91,6 +91,7 @@ fn main() -> wry::Result<()> {
     let state_cfg = Arc::new(Mutex::new(load_config()));
     let state_releases: Arc<Mutex<Vec<ReleaseInfo>>> = Arc::new(Mutex::new(Vec::new()));
     let state_launcher_upd: Arc<Mutex<Option<LauncherUpdateInfo>>> = Arc::new(Mutex::new(None));
+    let state_detected_track: Arc<Mutex<String>> = Arc::new(Mutex::new("nvidia".into()));
     let game_runner = GameRunner::default();
 
     let styles_with_bg = STYLES_CSS.replace("/*__HERO_BG__*/", HERO_BG_DATA_URI);
@@ -102,6 +103,7 @@ fn main() -> wry::Result<()> {
     let ipc_cfg = state_cfg.clone();
     let ipc_releases = state_releases.clone();
     let ipc_lupd = state_launcher_upd.clone();
+    let ipc_track = state_detected_track.clone();
     let ipc_runner = game_runner.clone();
 
     let wv_data_dir = {
@@ -136,6 +138,7 @@ fn main() -> wry::Result<()> {
             let cfg_arc = ipc_cfg.clone();
             let rel_arc = ipc_releases.clone();
             let lupd_arc = ipc_lupd.clone();
+            let track_arc = ipc_track.clone();
             let runner = ipc_runner.clone();
 
             if matches!(
@@ -147,7 +150,7 @@ fn main() -> wry::Result<()> {
             }
 
             thread::spawn(move || {
-                handle_command(parsed, &proxy, &cfg_arc, &rel_arc, &lupd_arc, &runner);
+                handle_command(parsed, &proxy, &cfg_arc, &rel_arc, &lupd_arc, &track_arc, &runner);
             });
         })
         .build(&window)?;
@@ -178,12 +181,27 @@ fn main() -> wry::Result<()> {
     });
 }
 
+fn resolve_track(cfg_track: &str, detected: &str) -> String {
+    match cfg_track.to_lowercase().as_str() {
+        "amd" => "amd".into(),
+        "nvidia" => "nvidia".into(),
+        _ => {
+            if detected.eq_ignore_ascii_case("amd") {
+                "amd".into()
+            } else {
+                "nvidia".into()
+            }
+        }
+    }
+}
+
 fn handle_command(
     msg: IpcMessage,
     proxy: &EventLoopProxy<UserEvent>,
     cfg_arc: &Arc<Mutex<LauncherConfig>>,
     rel_arc: &Arc<Mutex<Vec<ReleaseInfo>>>,
     lupd_arc: &Arc<Mutex<Option<LauncherUpdateInfo>>>,
+    track_arc: &Arc<Mutex<String>>,
     runner: &GameRunner,
 ) {
     let id = msg.id;
@@ -211,9 +229,11 @@ fn handle_command(
             let p2 = proxy.clone();
             let cfg_clone = cfg_arc.clone();
             let lupd_clone = lupd_arc.clone();
+            let track_clone = track_arc.clone();
             let ldir = cfg.larp_dir.clone();
             thread::spawn(move || {
                 let hw = detect_hardware(&ldir);
+                *track_clone.lock().unwrap() = hw.recommended_track.clone();
                 let tuned = {
                     let mut guard = cfg_clone.lock().unwrap();
                     let changed = apply_first_run_hardware_defaults(&mut guard, &hw);
@@ -385,16 +405,26 @@ fn handle_command(
             }
         }
         "check_updates" => {
-            let channel = {
+            let (channel, cfg_track) = {
                 let c = cfg_arc.lock().unwrap();
-                msg.args
+                let ch = msg
+                    .args
                     .get("channel")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string())
-                    .unwrap_or_else(|| c.release_channel.clone())
+                    .unwrap_or_else(|| c.release_channel.clone());
+                let tr = msg
+                    .args
+                    .get("gpu_track")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| c.gpu_track.clone());
+                (ch, tr)
             };
+            let detected = track_arc.lock().unwrap().clone();
+            let resolved_track = resolve_track(&cfg_track, &detected);
             let status = inspect_build(&cfg_arc.lock().unwrap());
-            match check_updates(&channel, &status.installed_version) {
+            match check_updates(&channel, &resolved_track, &status.installed_version) {
                 Ok(res) => {
                     *rel_arc.lock().unwrap() = res.all_releases.clone();
                     send_response(
@@ -414,10 +444,12 @@ fn handle_command(
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            let (larp_dir, channel) = {
+            let (larp_dir, channel, cfg_track) = {
                 let c = cfg_arc.lock().unwrap();
-                (c.larp_dir.clone(), c.release_channel.clone())
+                (c.larp_dir.clone(), c.release_channel.clone(), c.gpu_track.clone())
             };
+            let detected = track_arc.lock().unwrap().clone();
+            let resolved_track = resolve_track(&cfg_track, &detected);
             // Fetch releases on demand if not loaded yet (supports 1-click Install immediately on startup!)
             let mut target_rel = {
                 let list = rel_arc.lock().unwrap();
@@ -428,7 +460,7 @@ fn handle_command(
                 }
             };
             if target_rel.is_none() {
-                if let Ok(res) = check_updates(&channel, "Unknown") {
+                if let Ok(res) = check_updates(&channel, &resolved_track, "Unknown") {
                     *rel_arc.lock().unwrap() = res.all_releases.clone();
                     target_rel = if tag.is_empty() {
                         res.latest_release
