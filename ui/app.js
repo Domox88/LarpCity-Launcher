@@ -410,6 +410,51 @@
     $('opt-channel-upd').value = ch;
     document.querySelectorAll('[data-channel]').forEach(b => b.classList.toggle('active', b.dataset.channel === ch));
     $('opt-autocheck').checked = !!cfg.auto_check_updates;
+
+    // Saved Profiles UI (Launch options + Overview quick switcher)
+    renderProfiles();
+  }
+
+  function renderProfiles() {
+    const cfg = state.config;
+    if (!cfg) return;
+    const list = cfg.profiles || [];
+    const active = cfg.active_profile || '';
+
+    const sel = $('sel-profile');
+    const ovSel = $('sel-overview-profile');
+    const badge = $('badge-active-profile');
+
+    if (active && list.some(p => p.name.toLowerCase() === active.toLowerCase())) {
+      badge.textContent = `Active: ${active}`;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+
+    if (!list.length) {
+      sel.innerHTML = `<option value="">No saved profiles</option>`;
+      sel.disabled = true;
+      $('btn-apply-profile').disabled = true;
+      $('btn-update-profile').disabled = true;
+      $('btn-delete-profile').disabled = true;
+      ovSel.classList.add('hidden');
+    } else {
+      const prevVal = sel.value;
+      sel.disabled = false;
+      sel.innerHTML = list.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
+      if (active && list.some(p => p.name === active)) sel.value = active;
+      else if (prevVal && list.some(p => p.name === prevVal)) sel.value = prevVal;
+
+      $('btn-apply-profile').disabled = false;
+      $('btn-update-profile').disabled = false;
+      $('btn-delete-profile').disabled = false;
+
+      ovSel.classList.remove('hidden');
+      ovSel.innerHTML =
+        `<option value="">${active ? `Profile: ${esc(active)}` : 'Switch profile…'}</option>` +
+        list.map(p => `<option value="${esc(p.name)}" ${p.name === active ? 'selected' : ''}>Profile: ${esc(p.name)}</option>`).join('');
+    }
   }
 
   function renderComponentPill(pillId, filesId, installKind, list, minOk) {
@@ -876,6 +921,98 @@
     document.querySelectorAll('.env-toggle, .env-select').forEach(el => {
       el.addEventListener('change', () => saveCurrentConfig(true));
     });
+
+    // Profiles management
+    $('btn-overview-manage-profiles').onclick = () => {
+      document.querySelector('.tab[data-tab="launch"]').click();
+      setTimeout(() => $('inp-profile-name').focus(), 60);
+    };
+    $('sel-overview-profile').onchange = async () => {
+      const name = $('sel-overview-profile').value;
+      if (!name) return;
+      try {
+        const res = await invoke('apply_profile', { name });
+        state.config = res.config;
+        state.status = res.status;
+        state.graphics = res.graphics || {};
+        renderAll();
+        toast(res.message);
+      } catch (e) { toast(`Switch failed: ${e}`, 'err'); }
+    };
+    $('btn-save-profile').onclick = async () => {
+      const name = $('inp-profile-name').value.trim();
+      if (!name) {
+        toast('Enter a profile name first (e.g. Main)', 'err');
+        $('inp-profile-name').focus();
+        return;
+      }
+      await saveCurrentConfig(true);
+      try {
+        const res = await invoke('save_profile', { name });
+        state.config = res.config;
+        state.status = res.status;
+        state.graphics = res.graphics || {};
+        $('inp-profile-name').value = '';
+        renderAll();
+        toast(res.message);
+      } catch (e) { toast(`Save profile failed: ${e}`, 'err'); }
+    };
+    $('inp-profile-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') $('btn-save-profile').click();
+    });
+    $('btn-apply-profile').onclick = async () => {
+      const name = $('sel-profile').value;
+      if (!name) return;
+      try {
+        const res = await invoke('apply_profile', { name });
+        state.config = res.config;
+        state.status = res.status;
+        state.graphics = res.graphics || {};
+        renderAll();
+        toast(res.message);
+      } catch (e) { toast(`Apply failed: ${e}`, 'err'); }
+    };
+    $('btn-update-profile').onclick = async () => {
+      const name = $('sel-profile').value;
+      if (!name) return;
+      await saveCurrentConfig(true);
+      try {
+        const res = await invoke('save_profile', { name });
+        state.config = res.config;
+        state.status = res.status;
+        state.graphics = res.graphics || {};
+        renderAll();
+        toast(`Updated profile '${name}' with current settings`);
+      } catch (e) { toast(`Update failed: ${e}`, 'err'); }
+    };
+    $('btn-delete-profile').onclick = async () => {
+      const name = $('sel-profile').value;
+      if (!name) return;
+      try {
+        const res = await invoke('delete_profile', { name });
+        state.config = res.config;
+        renderAll();
+        toast(res.message);
+      } catch (e) { toast(`Delete failed: ${e}`, 'err'); }
+    };
+    $('btn-export-profile').onclick = async () => {
+      const name = $('sel-profile').value;
+      if (!name) { toast('Save a profile first to export it.', 'err'); return; }
+      try {
+        const res = await invoke('export_profile', { name });
+        if (!res.cancelled && res.message) toast(res.message);
+      } catch (e) { toast(`Export failed: ${e}`, 'err'); }
+    };
+    $('btn-import-profile').onclick = async () => {
+      try {
+        const res = await invoke('import_profile');
+        if (!res.cancelled && res.config) {
+          state.config = res.config;
+          renderAll();
+          toast(res.message);
+        }
+      } catch (e) { toast(`Import failed: ${e}`, 'err'); }
+    };
 
     // Graphics auto-save + presets
     document.querySelectorAll('[data-preset]').forEach(btn => {

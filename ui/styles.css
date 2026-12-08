@@ -596,6 +596,41 @@ html, body {
   margin-bottom: 9px;
 }
 
+.group-heading-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 9px;
+}
+
+.profile-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-mini-sel {
+  height: 30px;
+  font-size: 12px;
+  padding: 0 28px 0 10px;
+  min-width: 145px;
+}
+
+.btn-xs {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.subtle-link {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.subtle-link:hover {
+  color: #fff;
+}
+
 .mt-6  { margin-top: 6px; }
 .mt-8  { margin-top: 8px; }
 .mt-16 { margin-top: 16px; }

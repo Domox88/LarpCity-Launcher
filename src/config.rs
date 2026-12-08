@@ -6,6 +6,34 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct SavedProfile {
+    pub name: String,
+    pub console_profile: String,
+    pub skip_intro: bool,
+    pub frame_rate: String,
+    pub stream_budget: String,
+    pub env_flags: BTreeMap<String, String>,
+    pub extra_env: String,
+    pub graphics: BTreeMap<String, String>,
+}
+
+impl Default for SavedProfile {
+    fn default() -> Self {
+        Self {
+            name: "Main".into(),
+            console_profile: "series-s".into(),
+            skip_intro: true,
+            frame_rate: "60".into(),
+            stream_budget: "3000".into(),
+            env_flags: BTreeMap::new(),
+            extra_env: String::new(),
+            graphics: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LauncherConfig {
     pub larp_dir: String,
     pub game_dir: String,
@@ -18,6 +46,8 @@ pub struct LauncherConfig {
     pub stream_budget: String,   // "default" | "1500" | "2000" | ...
     pub env_flags: BTreeMap<String, String>,
     pub extra_env: String,
+    pub active_profile: String,
+    pub profiles: Vec<SavedProfile>,
 }
 
 impl Default for LauncherConfig {
@@ -56,6 +86,8 @@ impl Default for LauncherConfig {
             stream_budget: "3000".into(),
             env_flags,
             extra_env: String::new(),
+            active_profile: String::new(),
+            profiles: Vec::new(),
         }
     }
 }
@@ -542,4 +574,75 @@ pub fn reset_untested_graphics(larp_dir: &str) -> Result<usize, String> {
     }
     fs::write(&path, out.join("\r\n")).map_err(|e| e.to_string())?;
     Ok(reset_count)
+}
+
+pub fn save_profile_snapshot(
+    cfg: &mut LauncherConfig,
+    name: &str,
+) -> Result<SavedProfile, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("Profile name cannot be empty.".into());
+    }
+    let graphics = read_graphics_settings(&cfg.larp_dir);
+    let profile = SavedProfile {
+        name: trimmed.to_string(),
+        console_profile: cfg.console_profile.clone(),
+        skip_intro: cfg.skip_intro,
+        frame_rate: cfg.frame_rate.clone(),
+        stream_budget: cfg.stream_budget.clone(),
+        env_flags: cfg.env_flags.clone(),
+        extra_env: cfg.extra_env.clone(),
+        graphics,
+    };
+    if let Some(existing) = cfg
+        .profiles
+        .iter_mut()
+        .find(|p| p.name.eq_ignore_ascii_case(trimmed))
+    {
+        *existing = profile.clone();
+    } else {
+        cfg.profiles.push(profile.clone());
+    }
+    cfg.active_profile = trimmed.to_string();
+    save_config(cfg)?;
+    Ok(profile)
+}
+
+pub fn apply_profile_by_name(cfg: &mut LauncherConfig, name: &str) -> Result<(), String> {
+    let found = cfg
+        .profiles
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(name.trim()))
+        .cloned()
+        .ok_or_else(|| format!("Profile '{}' not found.", name))?;
+
+    cfg.console_profile = found.console_profile;
+    cfg.skip_intro = found.skip_intro;
+    cfg.frame_rate = found.frame_rate;
+    cfg.stream_budget = found.stream_budget;
+    cfg.env_flags = found.env_flags;
+    cfg.extra_env = found.extra_env;
+    cfg.active_profile = found.name;
+    cfg.auto_tuned = true;
+
+    save_config(cfg)?;
+    if !found.graphics.is_empty() && Path::new(&cfg.larp_dir).exists() {
+        write_graphics_settings(&cfg.larp_dir, &found.graphics)?;
+    }
+    Ok(())
+}
+
+pub fn delete_profile_by_name(cfg: &mut LauncherConfig, name: &str) -> Result<(), String> {
+    let before = cfg.profiles.len();
+    cfg.profiles
+        .retain(|p| !p.name.eq_ignore_ascii_case(name.trim()));
+    if cfg.profiles.len() == before {
+        return Err(format!("Profile '{}' not found.", name));
+    }
+    if cfg.active_profile.eq_ignore_ascii_case(name.trim()) {
+        cfg.active_profile.clear();
+    }
+    save_config(cfg)?;
+    Ok(())
 }

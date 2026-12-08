@@ -9,9 +9,10 @@ mod runner;
 
 use builder::{build_from_source, check_build_tools};
 use config::{
-    apply_first_run_hardware_defaults, auto_find_game_dir, inspect_build, load_config,
-    read_graphics_settings, reset_untested_graphics, save_config, write_graphics_settings,
-    LauncherConfig,
+    apply_first_run_hardware_defaults, apply_profile_by_name, auto_find_game_dir,
+    delete_profile_by_name, inspect_build, load_config, read_graphics_settings,
+    reset_untested_graphics, save_config, save_profile_snapshot, write_graphics_settings,
+    LauncherConfig, SavedProfile,
 };
 use github::{check_updates, ReleaseInfo};
 use hardware::detect_hardware;
@@ -605,6 +606,159 @@ fn handle_command(
             let larp_dir = cfg_arc.lock().unwrap().larp_dir.clone();
             let logs = read_tail_log(&larp_dir, 400);
             send_response(proxy, id, true, json!({ "logs": logs }));
+        }
+        "save_profile" => {
+            let name = msg.args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let mut guard = cfg_arc.lock().unwrap();
+            match save_profile_snapshot(&mut guard, name) {
+                Ok(prof) => {
+                    let cfg = guard.clone();
+                    drop(guard);
+                    let status = inspect_build(&cfg);
+                    let gfx = read_graphics_settings(&cfg.larp_dir);
+                    send_response(
+                        proxy,
+                        id,
+                        true,
+                        json!({
+                            "message": format!("Saved profile '{}'", prof.name),
+                            "config": cfg,
+                            "status": status,
+                            "graphics": gfx
+                        }),
+                    );
+                }
+                Err(e) => send_response(proxy, id, false, json!(e)),
+            }
+        }
+        "apply_profile" => {
+            let name = msg.args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let mut guard = cfg_arc.lock().unwrap();
+            match apply_profile_by_name(&mut guard, name) {
+                Ok(()) => {
+                    let cfg = guard.clone();
+                    drop(guard);
+                    let status = inspect_build(&cfg);
+                    let gfx = read_graphics_settings(&cfg.larp_dir);
+                    send_response(
+                        proxy,
+                        id,
+                        true,
+                        json!({
+                            "message": format!("Switched to profile '{}'", cfg.active_profile),
+                            "config": cfg,
+                            "status": status,
+                            "graphics": gfx
+                        }),
+                    );
+                }
+                Err(e) => send_response(proxy, id, false, json!(e)),
+            }
+        }
+        "delete_profile" => {
+            let name = msg.args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let mut guard = cfg_arc.lock().unwrap();
+            match delete_profile_by_name(&mut guard, name) {
+                Ok(()) => {
+                    let cfg = guard.clone();
+                    drop(guard);
+                    send_response(
+                        proxy,
+                        id,
+                        true,
+                        json!({
+                            "message": format!("Deleted profile '{}'", name),
+                            "config": cfg
+                        }),
+                    );
+                }
+                Err(e) => send_response(proxy, id, false, json!(e)),
+            }
+        }
+        "export_profile" => {
+            let name = msg.args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let prof_opt = {
+                let guard = cfg_arc.lock().unwrap();
+                guard
+                    .profiles
+                    .iter()
+                    .find(|p| p.name.eq_ignore_ascii_case(name))
+                    .cloned()
+            };
+            let prof = match prof_opt {
+                Some(p) => p,
+                None => {
+                    send_response(proxy, id, false, json!("Select a saved profile to export first."));
+                    return;
+                }
+            };
+            let safe_name: String = prof
+                .name
+                .chars()
+                .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+                .collect();
+            let picked = rfd::FileDialog::new()
+                .set_title("Export Profile JSON")
+                .add_filter("JSON Profile", &["json"])
+                .set_file_name(format!("{safe_name}.json"))
+                .save_file();
+            match picked {
+                Some(path) => match serde_json::to_string_pretty(&prof) {
+                    Ok(txt) => match std::fs::write(&path, txt) {
+                        Ok(()) => send_response(
+                            proxy,
+                            id,
+                            true,
+                            json!({ "message": format!("Exported '{}' to {}", prof.name, path.display()) }),
+                        ),
+                        Err(e) => send_response(proxy, id, false, json!(format!("Write error: {e}"))),
+                    },
+                    Err(e) => send_response(proxy, id, false, json!(e.to_string())),
+                },
+                None => send_response(proxy, id, true, json!({ "cancelled": true })),
+            }
+        }
+        "import_profile" => {
+            let picked = rfd::FileDialog::new()
+                .set_title("Import Profile JSON")
+                .add_filter("JSON Profile", &["json"])
+                .pick_file();
+            match picked {
+                Some(path) => match std::fs::read_to_string(&path) {
+                    Ok(raw) => match serde_json::from_str::<SavedProfile>(&raw) {
+                        Ok(mut prof) => {
+                            if prof.name.trim().is_empty() {
+                                prof.name = "Imported".into();
+                            }
+                            let mut guard = cfg_arc.lock().unwrap();
+                            if let Some(ex) = guard
+                                .profiles
+                                .iter_mut()
+                                .find(|p| p.name.eq_ignore_ascii_case(&prof.name))
+                            {
+                                *ex = prof.clone();
+                            } else {
+                                guard.profiles.push(prof.clone());
+                            }
+                            let _ = save_config(&guard);
+                            let cfg = guard.clone();
+                            drop(guard);
+                            send_response(
+                                proxy,
+                                id,
+                                true,
+                                json!({
+                                    "message": format!("Imported profile '{}'", prof.name),
+                                    "config": cfg
+                                }),
+                            );
+                        }
+                        Err(e) => send_response(proxy, id, false, json!(format!("Invalid profile JSON: {e}"))),
+                    },
+                    Err(e) => send_response(proxy, id, false, json!(format!("Cannot read file: {e}"))),
+                },
+                None => send_response(proxy, id, true, json!({ "cancelled": true })),
+            }
         }
         _ => send_response(proxy, id, false, json!(format!("Unknown command: {}", msg.cmd))),
     }
