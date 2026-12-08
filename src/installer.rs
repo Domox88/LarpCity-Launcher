@@ -362,13 +362,19 @@ pub fn install_streamline(larp_dir: &str, on_progress: ProgressFn<'_>) -> Result
         }
         let norm = entry.name().replace('\\', "/");
         let lower = norm.to_lowercase();
-        if !lower.contains("bin/x64/") {
+        if !lower.contains("bin/x64/")
+            || lower.contains("/development/")
+            || lower.contains("/debug/")
+        {
             continue;
         }
         let fname = Path::new(&norm)
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("");
+        if !lower.ends_with(&format!("bin/x64/{}", fname.to_lowercase())) {
+            continue;
+        }
         if needed.iter().any(|k| k.eq_ignore_ascii_case(fname)) {
             let target = sl_dir.join(fname);
             let mut out = File::create(&target).map_err(|e| e.to_string())?;
