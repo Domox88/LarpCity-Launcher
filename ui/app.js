@@ -385,16 +385,25 @@
       el.checked = val === el.dataset.on;
     });
 
-    // Components tab
-    renderComponentPill('pill-dlss', 'files-dlss', st.dlss_files, 2);
-    renderComponentPill('pill-fsr', 'files-fsr', st.fsr_files, 2);
-    renderComponentPill('pill-streamline', 'files-streamline', st.streamline_files, 5);
+    // Components tab (hide Download & Install buttons once detected & installed)
+    const dlssOk = renderComponentPill('pill-dlss', 'files-dlss', 'dlss', st.dlss_files, 2);
+    const fsrOk = renderComponentPill('pill-fsr', 'files-fsr', 'fsr', st.fsr_files, 2);
+    renderComponentPill('pill-streamline', 'files-streamline', 'streamline', st.streamline_files, 5);
+
     const pMfg = $('pill-mfg');
     pMfg.textContent = st.mfg_installed ? 'Installed' : 'Missing';
     pMfg.className = `pill ${st.mfg_installed ? 'ok' : 'warn'}`;
     $('files-mfg').innerHTML = st.mfg_installed
       ? `<span class="file-chip">winmm.dll</span><span class="file-chip">RTX40MFG-UI.ini</span>`
       : `<span class="file-empty">Not installed — click Download &amp; Install to fetch dashdogy/MFG-Unlocker</span>`;
+    const mfgBtn = document.querySelector('[data-install="mfg"]');
+    if (mfgBtn) {
+      const wrap = mfgBtn.closest('.comp-actions');
+      if (wrap) wrap.classList.toggle('hidden', st.mfg_installed);
+    }
+
+    const bundleBtn = document.querySelector('[data-install="dlss_fsr"]');
+    if (bundleBtn) bundleBtn.classList.toggle('hidden', dlssOk && fsrOk);
 
     // Settings & Updates channel selectors
     const ch = cfg.release_channel || 'stable';
@@ -403,7 +412,7 @@
     $('opt-autocheck').checked = !!cfg.auto_check_updates;
   }
 
-  function renderComponentPill(pillId, filesId, list, minOk) {
+  function renderComponentPill(pillId, filesId, installKind, list, minOk) {
     const p = $(pillId);
     const ok = list.length >= minOk;
     p.textContent = ok ? `Installed (${list.length})` : list.length > 0 ? `Partial (${list.length})` : 'Missing';
@@ -411,6 +420,12 @@
     $(filesId).innerHTML = list.length
       ? list.map(f => `<span class="file-chip">${esc(f)}</span>`).join('')
       : `<span class="file-empty">No DLLs found in this folder</span>`;
+    const btn = document.querySelector(`[data-install="${installKind}"]`);
+    if (btn) {
+      const wrap = btn.closest('.comp-actions');
+      if (wrap) wrap.classList.toggle('hidden', ok);
+    }
+    return ok;
   }
 
   function renderHardware() {
