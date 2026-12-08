@@ -1,0 +1,14 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Built standalone binaries & runtime WebView2 caches
+*.exe
+*.WebView2/
+WebView2/
+
+# Local portable config / logs
+config.json
+portable.txt
+*.log

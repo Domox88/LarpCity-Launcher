@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LarpCity Launcher</title>
+  <style>/*__STYLES__*/</style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Global Frameless Titlebar (always visible across Launcher & Settings) -->
+    <div class="titlebar" id="titlebar">
+      <div class="titlebar-drag" id="drag-region">
+        <div class="titlebar-brand">
+          <span class="tb-dot" id="tb-status-dot"></span>
+          <span class="tb-label">LARPCITY LAUNCHER</span>
+        </div>
+      </div>
+      <div class="titlebar-right">
+        <button class="tb-settings-btn" id="btn-toggle-settings" title="Settings">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="10" r="2.8"/>
+            <path d="M16.2 12.2a1.35 1.35 0 0 0 .27 1.48l.05.05a1.64 1.64 0 1 1-2.32 2.32l-.05-.05a1.35 1.35 0 0 0-1.48-.27 1.35 1.35 0 0 0-.82 1.24v.14a1.64 1.64 0 1 1-3.28 0v-.07a1.35 1.35 0 0 0-.88-1.24 1.35 1.35 0 0 0-1.48.27l-.05.05a1.64 1.64 0 1 1-2.32-2.32l.05-.05a1.35 1.35 0 0 0 .27-1.48 1.35 1.35 0 0 0-1.24-.82H2.8a1.64 1.64 0 1 1 0-3.28h.07a1.35 1.35 0 0 0 1.24-.88 1.35 1.35 0 0 0-.27-1.48l-.05-.05a1.64 1.64 0 1 1 2.32-2.32l.05.05a1.35 1.35 0 0 0 1.48.27h.06a1.35 1.35 0 0 0 .82-1.24V2.8a1.64 1.64 0 1 1 3.28 0v.07a1.35 1.35 0 0 0 .82 1.24 1.35 1.35 0 0 0 1.48-.27l.05-.05a1.64 1.64 0 1 1 2.32 2.32l-.05.05a1.35 1.35 0 0 0-.27 1.48v.06a1.35 1.35 0 0 0 1.24.82h.14a1.64 1.64 0 1 1 0 3.28h-.07a1.35 1.35 0 0 0-1.24.82Z"/>
+          </svg>
+          <span>Settings</span>
+        </button>
+        <div class="tb-sep"></div>
+        <div class="window-controls">
+          <button class="win-btn" id="btn-min" title="Minimize" aria-label="Minimize">
+            <svg viewBox="0 0 12 12" width="11" height="11"><path d="M2 6h8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+          </button>
+          <button class="win-btn" id="btn-max" title="Maximize" aria-label="Maximize">
+            <svg viewBox="0 0 12 12" width="11" height="11"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+          <button class="win-btn win-close" id="btn-close" title="Close" aria-label="Close">
+            <svg viewBox="0 0 12 12" width="11" height="11"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================
+         MAIN LAUNCHER VIEW
+         ===================================================== -->
+    <div class="view-main" id="view-main">
+      <!-- Hero Banner with Blurred Sunset Artwork -->
+      <header class="hero">
+        <div class="hero-bg-art" aria-hidden="true"></div>
+        <div class="hero-ambient" aria-hidden="true"></div>
+        <div class="hero-grid-fx" aria-hidden="true"></div>
+
+        <div class="hero-content">
+          <div class="hero-top">
+            <div class="app-icon">
+              <svg viewBox="0 0 64 64" width="64" height="64" fill="none">
+                <defs>
+                  <linearGradient id="icoBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#1e1c2a"/>
+                    <stop offset="100%" stop-color="#0b0b10"/>
+                  </linearGradient>
+                  <linearGradient id="icoRim" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ff50a5"/>
+                    <stop offset="100%" stop-color="#7c4dff"/>
+                  </linearGradient>
+                  <linearGradient id="icoAccent" x1="26" y1="12" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ff4ca2"/>
+                    <stop offset="100%" stop-color="#d6126c"/>
+                  </linearGradient>
+                </defs>
+                <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="url(#icoBg)" stroke="url(#icoRim)" stroke-width="2.2"/>
+                <path d="M15.5 14.5H26.2V41.2H46.8V49.8H15.5V14.5Z" fill="#f2f3fa"/>
+                <path d="M35 14H49L40.6 28.5H49.5L31.2 47.2L36.2 31.2H28.6L35 14Z" fill="url(#icoAccent)"/>
+              </svg>
+            </div>
+
+            <div class="hero-title-group">
+              <div class="hero-eyebrow">
+                <span class="eyebrow-org">larpcity/larp</span>
+                <span class="sep">/</span>
+                <span class="badge badge-channel" id="hero-channel-label">Stable</span>
+                <span class="badge badge-version" id="hero-version-badge">Not Installed</span>
+                <span class="badge badge-update hidden" id="hero-update-badge">Update available</span>
+              </div>
+              <h1 class="hero-title">LarpCity</h1>
+            </div>
+          </div>
+
+          <p class="hero-desc">
+            Native Rust Direct3D 12 launcher for LarpCity — 1-click GitHub installer, pre-launch tuning, graphics settings, DLL manager, and optional source builds.
+          </p>
+
+          <div class="hero-metrics">
+            <div class="metric">
+              <div class="metric-val" id="metric-fps">-- fps</div>
+              <div class="metric-label">Last average</div>
+            </div>
+            <div class="metric-div"></div>
+            <div class="metric">
+              <div class="metric-val" id="metric-vram">-- GB</div>
+              <div class="metric-label">Peak VRAM</div>
+            </div>
+            <div class="metric-div"></div>
+            <div class="metric">
+              <div class="metric-val" id="metric-profile">Series S</div>
+              <div class="metric-label">Console target</div>
+            </div>
+            <div class="metric-div"></div>
+            <div class="metric">
+              <div class="metric-val" id="metric-pipelines">0</div>
+              <div class="metric-label">Cached pipelines</div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn-primary" id="btn-play">
+              <span class="btn-svg" id="play-ico">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2.8v10.4a.8.8 0 0 0 1.22.68l8.6-5.2a.8.8 0 0 0 0-1.36l-8.6-5.2A.8.8 0 0 0 4 2.8Z"/></svg>
+              </span>
+              <span id="play-label">Play</span>
+            </button>
+
+            <button class="btn-glass" id="btn-hero-update" title="Check or Install GitHub Update">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2.5v8m0 0l-3-3m3 3l3-3M2.5 12.5v.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-.5"/>
+              </svg>
+              <span id="hero-update-text">Check Updates</span>
+            </button>
+
+            <button class="btn-icon-glass" id="btn-open-folder" title="Open Active Larp Folder" aria-label="Open Active Larp Folder">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.5h4.8A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/>
+              </svg>
+            </button>
+
+            <button class="btn-icon-glass" id="btn-open-github" title="Open GitHub Releases" aria-label="Open GitHub Releases">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5M9.5 2.5h4v4M13.5 2.5L7.5 8.5"/>
+              </svg>
+            </button>
+
+            <button class="btn-icon-glass" id="btn-hero-settings" title="Launcher Settings" aria-label="Launcher Settings">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="10" cy="10" r="2.8"/>
+                <path d="M16.2 12.2a1.35 1.35 0 0 0 .27 1.48l.05.05a1.64 1.64 0 1 1-2.32 2.32l-.05-.05a1.35 1.35 0 0 0-1.48-.27 1.35 1.35 0 0 0-.82 1.24v.14a1.64 1.64 0 1 1-3.28 0v-.07a1.35 1.35 0 0 0-.88-1.24 1.35 1.35 0 0 0-1.48.27l-.05.05a1.64 1.64 0 1 1-2.32-2.32l.05-.05a1.35 1.35 0 0 0 .27-1.48 1.35 1.35 0 0 0-1.24-.82H2.8a1.64 1.64 0 1 1 0-3.28h.07a1.35 1.35 0 0 0 1.24-.88 1.35 1.35 0 0 0-.27-1.48l-.05-.05a1.64 1.64 0 1 1 2.32-2.32l.05.05a1.35 1.35 0 0 0 1.48.27h.06a1.35 1.35 0 0 0 .82-1.24V2.8a1.64 1.64 0 1 1 3.28 0v.07a1.35 1.35 0 0 0 .82 1.24 1.35 1.35 0 0 0 1.48-.27l.05-.05a1.64 1.64 0 1 1 2.32 2.32l-.05.05a1.35 1.35 0 0 0-.27 1.48v.06a1.35 1.35 0 0 0 1.24.82h.14a1.64 1.64 0 1 1 0 3.28h-.07a1.35 1.35 0 0 0-1.24.82Z"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="hero-caption" id="hero-caption">Checking installation…</div>
+
+          <!-- Global Progress Bar -->
+          <div class="progress-wrap hidden" id="global-progress">
+            <div class="progress-top">
+              <span id="progress-text">Working…</span>
+              <span class="tabular" id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Navigation Tab Bar -->
+      <nav class="tab-bar">
+        <button class="tab active" data-tab="overview">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg>
+          <span>Overview</span>
+        </button>
+        <button class="tab" data-tab="graphics">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1.4"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>
+          <span>Graphics</span>
+        </button>
+        <button class="tab" data-tab="launch">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="5.5" cy="4" r="1.4" fill="var(--bg)"/><circle cx="10.5" cy="8" r="1.4" fill="var(--bg)"/><circle cx="6.5" cy="12" r="1.4" fill="var(--bg)"/></svg>
+          <span>Launch options</span>
+        </button>
+        <button class="tab" data-tab="components">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5.5 3.1v6.2L8 14.2 2.5 11.1V4.9L8 1.8Z"/><path d="M2.5 4.9L8 8l5.5-3.1M8 8v6.2"/></svg>
+          <span>Components &amp; DLLs</span>
+        </button>
+        <button class="tab" data-tab="updates">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.8v2.6h-2.6"/></svg>
+          <span>Updates &amp; Changelog</span>
+          <span class="tab-pill hidden" id="tab-update-count">0</span>
+        </button>
+        <button class="tab" data-tab="activity">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3.5 3.5L2 11M7.5 11h6.5"/></svg>
+          <span>Activity</span>
+          <span class="live-dot hidden" id="tab-live-dot"></span>
+        </button>
+      </nav>
+
+      <!-- Main Scrollable Content -->
+      <main class="content">
+        <!-- TAB 1: OVERVIEW (Clean VILauncher Editorial Layout) -->
+        <section class="tab-pane active" id="tab-overview">
+          <!-- First-Run Onboarding Banner (auto-hides once Larp + Game Dir + VC++ are ready) -->
+          <div class="setup-banner hidden" id="setup-banner">
+            <div class="setup-head">
+              <div>
+                <div class="setup-title">Quick Setup — Get Running in 2 Steps</div>
+                <div class="setup-sub">Install the official Windows release (or build from source in Settings &rarr; Developer), pick your game folder, and hit Play.</div>
+              </div>
+              <button class="btn-small" id="btn-setup-open-settings">Open Settings</button>
+            </div>
+            <div class="setup-steps">
+              <div class="setup-step" id="step-larp">
+                <div class="step-num" id="step-larp-num">1</div>
+                <div class="step-body">
+                  <div class="step-title">Install LarpCity Runtime</div>
+                  <div class="step-desc" id="step-larp-desc">Downloads official Windows FULL package + DLSS/FSR/D3D12 with SHA-256 check.</div>
+                </div>
+                <button class="btn-small btn-accent" id="btn-step-install">Install Now</button>
+              </div>
+              <div class="setup-step" id="step-game">
+                <div class="step-num" id="step-game-num">2</div>
+                <div class="step-body">
+                  <div class="step-title">Select Game Directory</div>
+                  <div class="step-desc" id="step-game-desc">Choose the folder containing your <code>game_scarlett_master.exe</code>.</div>
+                </div>
+                <button class="btn-small" id="btn-step-game">Choose Folder</button>
+              </div>
+            </div>
+            <div class="vcredist-warn hidden" id="vcredist-warn">
+              <span><strong>Visual C++ 2015–2022 x64 Redistributable</strong> not detected — required to run <code>larp.exe</code>.</span>
+              <button class="btn-small" id="btn-get-vcredist">Download from Microsoft</button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="col-main">
+              <div class="sec-kicker-row">
+                <h2 class="sec-title">Active Profile</h2>
+              </div>
+              <div class="quick-strip" id="quick-profile-strip"></div>
+
+              <div class="sec-kicker-row mt-22">
+                <h2 class="sec-title">Installation Readiness</h2>
+              </div>
+              <div class="card">
+                <ul class="check-grid" id="overview-checklist"></ul>
+              </div>
+            </div>
+
+            <div class="col-side">
+              <div class="sec-kicker-row">
+                <h2 class="sec-title">Your PC</h2>
+              </div>
+              <div class="card pc-card">
+                <div class="pc-banner" id="pc-rec-note">Detecting hardware…</div>
+                <div class="pc-rows">
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>Graphics card</span></div>
+                    <div class="pc-v" id="hw-gpu">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>Video memory</span></div>
+                    <div class="pc-v tabular" id="hw-vram">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>System memory</span></div>
+                    <div class="pc-v tabular" id="hw-ram">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>Processor</span></div>
+                    <div class="pc-v" id="hw-cpu">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot"></span><span>NVIDIA driver</span></div>
+                    <div class="pc-v tabular" id="hw-driver">…</div>
+                  </div>
+                  <div class="pc-row">
+                    <div class="pc-k"><span class="pc-dot" id="hw-heap-dot"></span><span>Shader heap</span></div>
+                    <div class="pc-v tabular" id="hw-heap">…</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sec-kicker-row mt-20">
+                <h2 class="sec-title">Details</h2>
+              </div>
+              <div class="card details-card">
+                <div class="detail-row">
+                  <div class="detail-k">Source</div>
+                  <div class="detail-v">larpcity/larp (GitHub)</div>
+                </div>
+                <div class="detail-row">
+                  <div class="detail-k">Installed build</div>
+                  <div class="detail-v tabular" id="det-version">—</div>
+                </div>
+                <div class="detail-row">
+                  <div class="detail-k">LARP folder</div>
+                  <div class="detail-v path-clamp" id="det-larp-dir">—</div>
+                </div>
+                <div class="detail-row">
+                  <div class="detail-k">Game folder</div>
+                  <div class="detail-v path-clamp" id="det-game-dir">—</div>
+                </div>
+                <div class="detail-foot">
+                  <button class="link-btn" id="btn-details-settings">Change paths in Settings &rarr;</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: GRAPHICS (VILauncher Row-List Style) -->
+        <section class="tab-pane" id="tab-graphics">
+          <div class="narrow-col">
+            <div class="sec-header">
+              <div>
+                <h2 class="sec-title">Graphics</h2>
+                <p class="sec-sub">Changes save directly to <code>data\7952987A\settings.ini</code> before launch.</p>
+              </div>
+              <button class="btn-small btn-danger-outline" id="btn-reset-untested">Reset [untested]</button>
+            </div>
+
+            <div class="group-heading">Quality &amp; Presets</div>
+            <div class="card row-list">
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Quick Preset</div>
+                  <div class="s-desc">Applies tuned resolution, DLSS, Frame Gen, and texture settings.</div>
+                </div>
+                <div class="seg-group">
+                  <button class="seg" data-preset="lowvram">8 GB Safe</button>
+                  <button class="seg" data-preset="rtx10gb">10 GB Sweetspot</button>
+                  <button class="seg" data-preset="quality1440">12+ GB Quality</button>
+                </div>
+              </div>
+              <div id="gfx-display-rows"></div>
+            </div>
+
+            <div class="group-heading mt-22">Frame Generation &amp; Latency</div>
+            <div class="card row-list" id="gfx-fg-rows"></div>
+
+            <div class="group-heading mt-22">Visuals &amp; Display</div>
+            <div class="card row-list" id="gfx-visual-rows"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: LAUNCH OPTIONS (VILauncher Row-List + Toggles + Expanded FPS) -->
+        <section class="tab-pane" id="tab-launch">
+          <div class="narrow-col">
+            <div class="sec-header">
+              <div>
+                <h2 class="sec-title">Launch options</h2>
+                <p class="sec-sub">Changes apply automatically — writes <code>options.ini</code> and passes clean <code>LARP_*</code> flags to <code>larp.exe</code>.</p>
+              </div>
+            </div>
+
+            <div class="group-heading">Profile, Frame Rate &amp; Memory</div>
+            <div class="card row-list">
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Console profile</div>
+                  <div class="s-desc">Series S is recommended for 6–12 GB GPUs; Series X targets 16+ GB VRAM.</div>
+                </div>
+                <div class="seg-group" id="seg-console">
+                  <button class="seg" data-console="series-s">Series S</button>
+                  <button class="seg" data-console="series-x">Series X</button>
+                </div>
+              </div>
+
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Frame-rate cap <code>LARP_FRAME_RATE</code></div>
+                  <div class="s-desc">Target FPS limit for the runtime. Pick a preset or enter any custom refresh rate.</div>
+                </div>
+                <div class="row-gap">
+                  <select id="opt-framerate" class="input select compact-sel">
+                    <option value="default">Default (Title Own)</option>
+                    <option value="30">30 FPS (Console Default)</option>
+                    <option value="40">40 FPS (120Hz Smooth)</option>
+                    <option value="45">45 FPS</option>
+                    <option value="50">50 FPS</option>
+                    <option value="60">60 FPS (Recommended)</option>
+                    <option value="72">72 FPS</option>
+                    <option value="75">75 FPS</option>
+                    <option value="90">90 FPS</option>
+                    <option value="120">120 FPS</option>
+                    <option value="144">144 FPS</option>
+                    <option value="165">165 FPS</option>
+                    <option value="240">240 FPS</option>
+                    <option value="custom">Custom FPS…</option>
+                  </select>
+                  <input type="number" id="opt-fps-custom" class="input hidden tabular" style="width:88px" min="15" max="360" step="1" placeholder="FPS" />
+                </div>
+              </div>
+
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Stream budget <code>--stream-budget</code></div>
+                  <div class="s-desc">Texture &amp; world streaming pool size in MB. Lower prevents VRAM spill on 8–10 GB cards.</div>
+                </div>
+                <div class="row-gap">
+                  <select id="opt-budget-preset" class="input select compact-sel">
+                    <option value="default">Default (3977 / 6236 MB)</option>
+                    <option value="1500">1500 MB (6 GB VRAM)</option>
+                    <option value="2000">2000 MB (8 GB Tight)</option>
+                    <option value="2500">2500 MB (8 GB VRAM)</option>
+                    <option value="3000">3000 MB (10 GB Safe)</option>
+                    <option value="3500">3500 MB (10 GB Sweetspot)</option>
+                    <option value="4000">4000 MB (12 GB VRAM)</option>
+                    <option value="4500">4500 MB (12–16 GB)</option>
+                    <option value="5000">5000 MB (16 GB VRAM)</option>
+                    <option value="6000">6000 MB (16+ GB Max)</option>
+                    <option value="custom">Custom MB…</option>
+                  </select>
+                  <input type="number" id="opt-budget-custom" class="input hidden tabular" style="width:94px" min="500" max="12000" step="100" placeholder="MB" />
+                </div>
+              </div>
+
+              <div class="s-row">
+                <div class="s-info">
+                  <div class="s-title">Skip intro video <code>-skipToIIS</code></div>
+                  <div class="s-desc">Jumps straight past the intro logos into the main menu.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="opt-skip-intro" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="group-heading mt-22">Engine, Frame Generation &amp; Sync</div>
+            <div class="card row-list" id="env-engine-rows"></div>
+
+            <div class="group-heading mt-22">Input, Controls &amp; PlayStation</div>
+            <div class="card row-list" id="env-input-rows"></div>
+
+            <div class="group-heading mt-22">Extra Custom Switches</div>
+            <div class="card">
+              <div class="s-desc" style="margin-bottom:8px;">One <code>LARP_NAME=value</code> per line.</div>
+              <textarea id="opt-extra-env" class="input textarea" rows="3" placeholder="LARP_DESCRIPTOR_STRIPES=1"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: COMPONENTS & DLLS -->
+        <section class="tab-pane" id="tab-components">
+          <div class="sec-header">
+            <div>
+              <h2 class="sec-title">Components &amp; DLL Auto-Installer</h2>
+              <p class="sec-sub">One-click download and installation of official DLSS, FSR, Streamline, and MFG Unlocker binaries.</p>
+            </div>
+            <button class="btn-small" id="btn-refresh-components">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.8v2.6h-2.6"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div class="comp-grid">
+            <div class="card comp-card tint-nv">
+              <div class="comp-head">
+                <div class="comp-id">
+                  <div class="comp-badge badge-nv">DLSS</div>
+                  <div>
+                    <div class="comp-title">NVIDIA DLSS DLLs</div>
+                    <div class="comp-sub"><code>bin\dlss\</code> · Super Resolution, Ray Recon &amp; FG</div>
+                  </div>
+                </div>
+                <span class="pill" id="pill-dlss">--</span>
+              </div>
+              <div class="comp-files" id="files-dlss"></div>
+              <div class="comp-actions">
+                <button class="btn-small btn-accent" data-install="dlss">Download &amp; Install DLSS</button>
+              </div>
+            </div>
+
+            <div class="card comp-card tint-amd">
+              <div class="comp-head">
+                <div class="comp-id">
+                  <div class="comp-badge badge-amd">FSR</div>
+                  <div>
+                    <div class="comp-title">AMD FSR 3.1 / 4 DLLs</div>
+                    <div class="comp-sub"><code>bin\fsr\</code> · FidelityFX Loader, Upscaler &amp; FG</div>
+                  </div>
+                </div>
+                <span class="pill" id="pill-fsr">--</span>
+              </div>
+              <div class="comp-files" id="files-fsr"></div>
+              <div class="comp-actions">
+                <button class="btn-small btn-accent" data-install="fsr">Download &amp; Install FSR</button>
+              </div>
+            </div>
+
+            <div class="card comp-card tint-nv">
+              <div class="comp-head">
+                <div class="comp-id">
+                  <div class="comp-badge badge-nv">SL</div>
+                  <div>
+                    <div class="comp-title">NVIDIA Streamline SDK</div>
+                    <div class="comp-sub"><code>bin\streamline\</code> · NVIDIAGameWorks/Streamline + NVNGX</div>
+                  </div>
+                </div>
+                <span class="pill" id="pill-streamline">--</span>
+              </div>
+              <div class="comp-files" id="files-streamline"></div>
+              <div class="comp-actions">
+                <button class="btn-small btn-accent" data-install="streamline">Download &amp; Install Streamline</button>
+              </div>
+            </div>
+
+            <div class="card comp-card tint-mfg">
+              <div class="comp-head">
+                <div class="comp-id">
+                  <div class="comp-badge badge-mfg">MFG</div>
+                  <div>
+                    <div class="comp-title">MFG Unlocker (RTX 30 DLSS-FG)</div>
+                    <div class="comp-sub"><code>mfg\winmm.dll</code> · dashdogy/MFG-Unlocker + safe config</div>
+                  </div>
+                </div>
+                <span class="pill" id="pill-mfg">--</span>
+              </div>
+              <div class="comp-files" id="files-mfg"></div>
+              <div class="comp-actions">
+                <button class="btn-small btn-accent" data-install="mfg">Download &amp; Install MFG Unlocker</button>
+              </div>
+            </div>
+
+            <div class="card comp-card comp-wide tint-sys">
+              <div class="comp-head">
+                <div class="comp-id">
+                  <div class="comp-badge badge-sys">NV</div>
+                  <div>
+                    <div class="comp-title">NVIDIA Shader Heap Profile <code>larp.exe nv-profile</code></div>
+                    <div class="comp-sub">Raises the NVIDIA driver shader heap above the 512 MiB default to prevent crashes (one-time Admin UAC prompt).</div>
+                  </div>
+                </div>
+                <span class="pill" id="pill-heap">--</span>
+              </div>
+              <div class="comp-actions">
+                <button class="btn-small" id="btn-heap-1024">Set 1024 MiB (8–10 GB GPU)</button>
+                <button class="btn-small" id="btn-heap-2048">Set 2048 MiB (12+ GB GPU)</button>
+                <button class="btn-small" data-install="dlss_fsr">Install DLSS + FSR Bundle</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: UPDATES & CHANGELOG (Clean & Focused) -->
+        <section class="tab-pane" id="tab-updates">
+          <div class="sec-header">
+            <div>
+              <h2 class="sec-title">Updates &amp; Changelog</h2>
+              <p class="sec-sub">Tracks <code>larpcity/larp</code> Windows NVIDIA builds with SHA-256 verification and combined pending changelogs.</p>
+            </div>
+            <button class="btn-small btn-accent" id="btn-check-updates">Check GitHub Now</button>
+          </div>
+
+          <div class="card update-bar">
+            <div class="update-controls">
+              <div class="field-inline">
+                <label>Release Channel</label>
+                <select id="opt-channel-upd" class="input select">
+                  <option value="stable">Stable (Official Releases only)</option>
+                  <option value="experimental">Experimental (Includes RCs &amp; Pre-releases)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="update-status-box" id="update-status-box">
+              <div>
+                <div class="upd-headline" id="upd-headline">Not checked yet</div>
+                <div class="upd-meta" id="upd-meta">Click "Check GitHub Now" to fetch latest releases.</div>
+              </div>
+              <button class="btn-primary btn-compact hidden" id="btn-install-update">Install Update</button>
+            </div>
+          </div>
+
+          <div class="changelog-toolbar mt-20">
+            <div class="seg-group">
+              <button class="seg active" data-clmode="combined">Combined Pending Updates</button>
+              <button class="seg" data-clmode="latest">Latest Release Only</button>
+              <button class="seg" data-clmode="browse">Browse Version</button>
+            </div>
+            <select id="sel-browse-release" class="input select hidden" style="width:230px"></select>
+          </div>
+
+          <div class="card changelog-box" id="changelog-box">
+            <div class="muted">Loading release notes…</div>
+          </div>
+        </section>
+
+        <!-- TAB 6: ACTIVITY -->
+        <section class="tab-pane" id="tab-activity">
+          <div class="sec-header">
+            <div>
+              <h2 class="sec-title">Activity &amp; Live Log</h2>
+              <p class="sec-sub">Real-time stdout/stderr stream from <code>larp.exe</code>, installer actions, source builds, and <code>logs\play.log</code>.</p>
+            </div>
+            <div class="row-gap">
+              <div class="seg-group">
+                <button class="seg active" data-logfilter="all">All</button>
+                <button class="seg" data-logfilter="warn">Warn / Error</button>
+                <button class="seg" data-logfilter="fps">FPS / VRAM</button>
+              </div>
+              <button class="btn-small" id="btn-refresh-log">Reload play.log</button>
+              <button class="btn-small" id="btn-open-log">Open File</button>
+              <button class="btn-small" id="btn-clear-log">Clear</button>
+            </div>
+          </div>
+
+          <div class="terminal-shell">
+            <div class="terminal-topbar">
+              <div class="term-dots"><span></span><span></span><span></span></div>
+              <span class="term-title">live stream · logs\play.log</span>
+              <span class="term-count tabular" id="log-count">0 lines</span>
+            </div>
+            <div class="log-terminal" id="log-terminal"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- =====================================================
+         DEDICATED SETTINGS PAGE (VILauncher-Style Full View)
+         ===================================================== -->
+    <div class="view-settings hidden" id="view-settings">
+      <div class="settings-scroll">
+        <div class="settings-container">
+          <div class="settings-header">
+            <div>
+              <button class="back-btn" id="btn-settings-back">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
+                <span>Back to LarpCity</span>
+              </button>
+              <h1 class="settings-h1">Settings</h1>
+              <p class="settings-ver">LarpCity Launcher 1.0 · Native Rust + WebView2</p>
+            </div>
+          </div>
+
+          <!-- SECTION: GAME FILES -->
+          <div class="set-sec-title">Game files</div>
+          <p class="set-sec-sub">The folder with <code>game_scarlett_master.exe</code> from your own copy of the game. LarpCity Launcher never downloads game files.</p>
+          <div class="card row-list">
+            <div class="s-row-col">
+              <div class="s-title">Game directory <code>game-dir.txt</code></div>
+              <div class="row-gap mt-8">
+                <input type="text" id="inp-game-dir" class="input flex-1" placeholder="Paste the folder's path" />
+                <button class="btn-small" id="btn-browse-game">Choose…</button>
+                <button class="btn-small" id="btn-find-game">Find</button>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-title">Status</div>
+              <div class="status-line" id="lbl-game-check">Checking…</div>
+            </div>
+          </div>
+
+          <!-- SECTION: STORAGE (LARP ARCHIVE FOLDER) -->
+          <div class="set-sec-title mt-28">Storage</div>
+          <p class="set-sec-sub">Choose where the LarpCity runtime archive, binaries, saves (<code>data\</code>), and shader caches are stored.</p>
+          <div class="card row-list">
+            <div class="s-row-col">
+              <div class="s-title">LARP archive / install folder</div>
+              <div class="row-gap mt-8">
+                <select id="sel-detected-larp" class="input select flex-1"></select>
+                <button class="btn-small" id="btn-browse-larp">Change…</button>
+                <button class="btn-small" id="btn-settings-open-larp">Open folder</button>
+              </div>
+              <div class="path-sub mt-6" id="lbl-larp-path"></div>
+            </div>
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Visual C++ 2015–2022 x64 Runtime</div>
+                <div class="s-desc">Required system library for <code>larp.exe</code>.</div>
+              </div>
+              <div class="row-gap">
+                <span class="pill" id="set-vcredist-pill">Checking…</span>
+                <button class="btn-small hidden" id="btn-set-vcredist">Download</button>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Portable config mode</div>
+                <div class="s-desc">Place an empty <code>portable.txt</code> file beside <code>LarpCityLauncher.exe</code> to store settings next to the exe instead of <code>%APPDATA%</code>.</div>
+              </div>
+              <span class="pill ok">Supported</span>
+            </div>
+          </div>
+
+          <!-- SECTION: UPDATES -->
+          <div class="set-sec-title mt-28">Updates</div>
+          <p class="set-sec-sub">Control which GitHub releases from <code>larpcity/larp</code> the launcher tracks.</p>
+          <div class="card row-list">
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Release channel</div>
+                <div class="s-desc">Stable downloads official releases only; Experimental includes release candidates (e.g. <code>v1.2.6-rc.2</code>).</div>
+              </div>
+              <div class="seg-group" id="seg-channel">
+                <button class="seg" data-channel="stable">Stable</button>
+                <button class="seg" data-channel="experimental">Experimental</button>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Auto-check for updates on startup</div>
+                <div class="s-desc">Queries GitHub Releases in the background when the launcher opens.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="opt-autocheck" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- SECTION: DEVELOPER (PRERELEASE / SOURCE BUILDS & PREREQUISITE DOWNLOADS) -->
+          <div class="set-sec-title mt-28">Developer</div>
+          <p class="set-sec-sub">Tools required to download pre-release branches, GitHub Pull Requests, and build <code>larp.exe</code> locally from source. Missing tools can be downloaded directly below.</p>
+          <div class="card row-list">
+            <div class="s-row dev-summary-row">
+              <div class="row-gap">
+                <span class="dev-status-dot" id="dev-summary-dot"></span>
+                <span class="s-title" id="dev-summary-text">Checking build tools…</span>
+              </div>
+              <button class="btn-small" id="btn-recheck-tools">Re-check</button>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Git for Windows</div>
+                <div class="s-desc" id="dev-git-desc">Clones <code>larpcity/larp</code> and fetches branches &amp; Pull Requests.</div>
+              </div>
+              <div class="row-gap">
+                <span class="pill" id="tool-git">Checking…</span>
+                <button class="btn-small btn-accent hidden" id="dl-git" data-openurl="https://git-scm.com/download/win">Download Git</button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Rust &amp; Cargo (<code>rustup</code>)</div>
+                <div class="s-desc" id="dev-cargo-desc">Stable Rust toolchain used to compile <code>cargo build --release -p larp</code>.</div>
+              </div>
+              <div class="row-gap">
+                <span class="pill" id="tool-cargo">Checking…</span>
+                <button class="btn-small btn-accent hidden" id="dl-cargo" data-openurl="https://win.rustup.rs/x86_64">Download Rustup</button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Visual Studio 2022 C++ Build Tools (MSVC)</div>
+                <div class="s-desc" id="dev-msvc-desc">Native x64 C++ linker &amp; libraries required by Rust on Windows.</div>
+              </div>
+              <div class="row-gap">
+                <span class="pill" id="tool-msvc">Checking…</span>
+                <button class="btn-small btn-accent hidden" id="dl-msvc" data-openurl="https://aka.ms/vs/17/release/vs_BuildTools.exe">Download Build Tools</button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Windows 10/11 SDK (<code>dxc.exe</code>)</div>
+                <div class="s-desc" id="dev-dxc-desc">DirectX Shader Compiler needed to build replacement HLSL shaders.</div>
+              </div>
+              <div class="row-gap">
+                <span class="pill" id="tool-dxc">Checking…</span>
+                <button class="btn-small btn-accent hidden" id="dl-dxc" data-openurl="https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/">Download Win SDK</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Source / PR Builder Card right under Developer Prerequisites -->
+          <div class="card row-list mt-16" id="source-build-card">
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Build target</div>
+                <div class="s-desc">Compile latest <code>main</code>, any branch/tag, or test an open GitHub PR before release.</div>
+              </div>
+              <div class="row-gap">
+                <select id="src-mode" class="input select compact-sel">
+                  <option value="main">Latest main branch</option>
+                  <option value="pr">GitHub Pull Request (#)</option>
+                  <option value="branch">Custom Branch / Tag / Commit</option>
+                </select>
+                <input type="text" id="src-ref" class="input hidden" style="width:130px" placeholder="e.g. 2665" />
+              </div>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-title">Auto-bootstrap missing runtime DLLs</div>
+                <div class="s-desc">Downloads <code>D3D12</code>, <code>dlss</code>, and <code>fsr</code> from the latest FULL package if not yet in your LARP folder.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="src-bootstrap" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="s-row">
+              <div class="s-info">
+                <div class="s-desc" id="src-note">Clones <code>larpcity/larp</code> and builds <code>larp.exe</code> + shaders into your active LARP folder.</div>
+              </div>
+              <button class="btn-small btn-accent" id="btn-build-source">Clone &amp; Build larp.exe</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <script>/*__APP_JS__*/</script>
+</body>
+</html>

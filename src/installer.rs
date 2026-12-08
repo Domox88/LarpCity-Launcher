@@ -1,0 +1,502 @@
+use crate::github::{http_client, ReleaseInfo};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use zip::ZipArchive;
+
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+pub type ProgressFn<'a> = &'a dyn Fn(u8, &str);
+
+fn download_with_progress(
+    url: &str,
+    dest: &Path,
+    label: &str,
+    on_progress: ProgressFn<'_>,
+) -> Result<String, String> {
+    let client = http_client()?;
+    on_progress(2, &format!("Connecting for {label}..."));
+    let mut resp = client
+        .get(url)
+        .send()
+        .map_err(|e| format!("Download failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Download HTTP error {}", resp.status()));
+    }
+    let total = resp.content_length().unwrap_or(0);
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut file = File::create(dest).map_err(|e| format!("Cannot create temp file: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+    let mut downloaded: u64 = 0;
+    let mut last_pct: u8 = 0;
+
+    loop {
+        let n = resp.read(&mut buf).map_err(|e| format!("Read error: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n])
+            .map_err(|e| format!("Write error: {e}"))?;
+        hasher.update(&buf[..n]);
+        downloaded += n as u64;
+        if total > 0 {
+            let pct = ((downloaded * 80) / total).min(80) as u8;
+            if pct != last_pct {
+                last_pct = pct;
+                let dl_mb = downloaded as f64 / 1_048_576.0;
+                let tot_mb = total as f64 / 1_048_576.0;
+                on_progress(
+                    pct.max(3),
+                    &format!("Downloading {label}: {dl_mb:.1} / {tot_mb:.1} MB"),
+                );
+            }
+        }
+    }
+    let hash_hex = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{:02X}", b))
+        .collect::<String>();
+    Ok(hash_hex)
+}
+
+fn temp_zip(name: &str) -> PathBuf {
+    std::env::temp_dir().join("LarpCityLauncher").join(name)
+}
+
+pub fn install_or_update_larp(
+    larp_dir: &str,
+    release: &ReleaseInfo,
+    on_progress: ProgressFn<'_>,
+) -> Result<String, String> {
+    let dir = Path::new(larp_dir);
+    fs::create_dir_all(dir).map_err(|e| format!("Cannot create Larp dir: {e}"))?;
+
+    let has_runtime = dir.join("bin").join("dlss").exists()
+        && dir.join("bin").join("fsr").exists()
+        && dir.join("bin").join("D3D12").join("D3D12Core.dll").exists();
+
+    let (url, expected_sha, is_full) = if has_runtime && release.update_url.is_some() {
+        (
+            release.update_url.as_ref().unwrap().clone(),
+            release.update_sha256.clone(),
+            false,
+        )
+    } else if let Some(u) = release.full_url.as_ref() {
+        (u.clone(), release.full_sha256.clone(), true)
+    } else if let Some(u) = release.update_url.as_ref() {
+        (u.clone(), release.update_sha256.clone(), false)
+    } else {
+        return Err("Release has no Windows NVIDIA ZIP asset".into());
+    };
+
+    let mode = if is_full { "FULL" } else { "UPDATE" };
+    let zip_path = temp_zip(&format!("larp-{}-{}.zip", release.tag, mode));
+    let got_sha = download_with_progress(
+        &url,
+        &zip_path,
+        &format!("LarpCity {} ({mode})", release.tag),
+        on_progress,
+    )?;
+
+    if let Some(exp) = expected_sha {
+        on_progress(82, "Verifying SHA-256 checksum...");
+        if got_sha != exp {
+            let _ = fs::remove_file(&zip_path);
+            return Err(format!(
+                "SHA-256 mismatch!\nExpected: {exp}\nGot:      {got_sha}"
+            ));
+        }
+    }
+
+    on_progress(85, "Backing up existing binary & cleaning old shader-replace...");
+    let exe_path = dir.join("bin").join("larp.exe");
+    if exe_path.exists() {
+        let _ = fs::copy(&exe_path, dir.join("bin").join("larp.exe.bak"));
+    }
+    let sr_dir = dir.join("bin").join("shader-replace");
+    if sr_dir.exists() {
+        let _ = fs::remove_dir_all(&sr_dir);
+    }
+
+    on_progress(88, &format!("Extracting LarpCity {}...", release.tag));
+    let file = File::open(&zip_path).map_err(|e| format!("Cannot open zip: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid zip: {e}"))?;
+
+    let mut extracted = 0usize;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let raw_name = entry.name().replace('\\', "/");
+        let rel = if let Some(stripped) = raw_name.strip_prefix("Larp/") {
+            stripped
+        } else if raw_name == "Larp" || raw_name == "Larp/" || raw_name.starts_with("INSTALL-UPDATE")
+        {
+            continue;
+        } else {
+            raw_name.as_str()
+        };
+        if rel.is_empty() || rel.contains("..") {
+            continue;
+        }
+        let rel_lower = rel.to_lowercase();
+        let target = dir.join(rel);
+        // Never overwrite existing user files (saves, settings, options, game-dir)
+        if target.exists()
+            && (rel_lower == "options.ini"
+                || rel_lower == "game-dir.txt"
+                || rel_lower == "controls.ini"
+                || rel_lower.starts_with("data/")
+                || rel_lower.starts_with("cache/"))
+        {
+            continue;
+        }
+
+        if entry.is_dir() {
+            fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+        } else {
+            if let Some(p) = target.parent() {
+                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            let mut out = File::create(&target).map_err(|e| {
+                format!(
+                    "Cannot write {} (is larp.exe still running?): {e}",
+                    target.display()
+                )
+            })?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            extracted += 1;
+        }
+    }
+
+    let _ = fs::remove_file(&zip_path);
+    on_progress(
+        100,
+        &format!("Installed LarpCity {} ({extracted} files)", release.tag),
+    );
+    Ok(format!(
+        "Successfully installed LarpCity {} ({mode}, {extracted} files)",
+        release.tag
+    ))
+}
+
+/// Extracts only redistributable runtime folders (bin/D3D12, bin/dlss, bin/fsr, locales)
+/// from the latest FULL release — used by Build from Source when setting up a fresh folder.
+pub fn bootstrap_runtime_sdk(larp_dir: &str, on_progress: ProgressFn<'_>) -> Result<usize, String> {
+    let dir = Path::new(larp_dir);
+    fs::create_dir_all(dir.join("bin")).map_err(|e| e.to_string())?;
+
+    on_progress(5, "Fetching latest FULL package for runtime SDKs (D3D12, DLSS, FSR)...");
+    let check = crate::github::check_updates("experimental", "v0.0.0")?;
+    let rel = check
+        .all_releases
+        .iter()
+        .find(|r| r.full_url.is_some())
+        .ok_or_else(|| "No LarpCity FULL release found on GitHub".to_string())?;
+    let url = rel.full_url.as_ref().unwrap();
+
+    let zip_path = temp_zip("larp-runtime-bootstrap.zip");
+    download_with_progress(
+        url,
+        &zip_path,
+        &format!("Runtime SDKs ({})", rel.tag),
+        &|pct, txt| on_progress(5 + (pct / 4), txt),
+    )?;
+
+    let file = File::open(&zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().replace('\\', "/");
+        let rel_path = name.strip_prefix("Larp/").unwrap_or(&name);
+        let lower = rel_path.to_lowercase();
+        let want = lower.starts_with("bin/d3d12/")
+            || lower.starts_with("bin/dlss/")
+            || lower.starts_with("bin/fsr/")
+            || lower.starts_with("locales/");
+        if !want {
+            continue;
+        }
+        let target = dir.join(rel_path);
+        if let Some(p) = target.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut out = File::create(&target).map_err(|e| e.to_string())?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+
+    mirror_nvngx_to_streamline(dir);
+    let _ = fs::remove_file(&zip_path);
+    Ok(count)
+}
+
+pub fn install_dlss_or_fsr(
+    larp_dir: &str,
+    which: &str, // "dlss" | "fsr" | "both"
+    on_progress: ProgressFn<'_>,
+) -> Result<String, String> {
+    let dir = Path::new(larp_dir);
+    fs::create_dir_all(dir.join("bin")).map_err(|e| e.to_string())?;
+
+    on_progress(2, "Fetching latest LarpCity FULL package metadata...");
+    let check = crate::github::check_updates("experimental", "v0.0.0")?;
+    let rel = check
+        .all_releases
+        .iter()
+        .find(|r| r.full_url.is_some())
+        .ok_or_else(|| "No LarpCity FULL release found on GitHub".to_string())?;
+    let url = rel.full_url.as_ref().unwrap();
+
+    let zip_path = temp_zip("larp-dlls-full.zip");
+    download_with_progress(
+        url,
+        &zip_path,
+        &format!("DLSS/FSR bundle ({})", rel.tag),
+        on_progress,
+    )?;
+
+    on_progress(86, "Extracting DLLs...");
+    let file = File::open(&zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().replace('\\', "/");
+        let rel_path = name.strip_prefix("Larp/").unwrap_or(&name);
+        let lower = rel_path.to_lowercase();
+        let want = match which {
+            "dlss" => lower.starts_with("bin/dlss/"),
+            "fsr" => lower.starts_with("bin/fsr/"),
+            _ => lower.starts_with("bin/dlss/") || lower.starts_with("bin/fsr/"),
+        };
+        if !want {
+            continue;
+        }
+        let target = dir.join(rel_path);
+        if let Some(p) = target.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut out = File::create(&target)
+            .map_err(|e| format!("Write failed for {}: {e}", target.display()))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+
+    mirror_nvngx_to_streamline(dir);
+
+    let _ = fs::remove_file(&zip_path);
+    on_progress(100, &format!("Installed {count} DLL file(s) ({which})"));
+    Ok(format!(
+        "Installed {count} {which} DLL file(s) from {}",
+        rel.tag
+    ))
+}
+
+pub fn install_streamline(larp_dir: &str, on_progress: ProgressFn<'_>) -> Result<String, String> {
+    let dir = Path::new(larp_dir);
+    let sl_dir = dir.join("bin").join("streamline");
+    fs::create_dir_all(&sl_dir).map_err(|e| e.to_string())?;
+
+    on_progress(2, "Querying NVIDIAGameWorks/Streamline latest release...");
+    let client = http_client()?;
+    let rel: serde_json::Value = client
+        .get("https://api.github.com/repos/NVIDIAGameWorks/Streamline/releases/latest")
+        .send()
+        .map_err(|e| format!("Streamline API error: {e}"))?
+        .json()
+        .map_err(|e| format!("Streamline JSON error: {e}"))?;
+
+    let tag = rel["tag_name"].as_str().unwrap_or("latest");
+    let assets = rel["assets"].as_array().ok_or("No Streamline assets found")?;
+    let asset = assets
+        .iter()
+        .find(|a| {
+            let n = a["name"].as_str().unwrap_or("").to_lowercase();
+            n.ends_with(".zip") && !n.contains("arm") && !n.contains("aarch64")
+        })
+        .ok_or("No x64 Streamline SDK zip found")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Missing URL")?;
+
+    let zip_path = temp_zip("streamline-sdk.zip");
+    download_with_progress(
+        url,
+        &zip_path,
+        &format!("NVIDIA Streamline {tag}"),
+        on_progress,
+    )?;
+
+    on_progress(86, "Extracting Streamline x64 DLLs...");
+    let needed = [
+        "sl.interposer.dll",
+        "sl.common.dll",
+        "sl.dlss.dll",
+        "sl.dlss_g.dll",
+        "sl.pcl.dll",
+        "sl.reflex.dll",
+    ];
+    let file = File::open(&zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let norm = entry.name().replace('\\', "/");
+        let lower = norm.to_lowercase();
+        if !lower.contains("bin/x64/") {
+            continue;
+        }
+        let fname = Path::new(&norm)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if needed.iter().any(|k| k.eq_ignore_ascii_case(fname)) {
+            let target = sl_dir.join(fname);
+            let mut out = File::create(&target).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            count += 1;
+        }
+    }
+
+    mirror_nvngx_to_streamline(dir);
+    let _ = fs::remove_file(&zip_path);
+    on_progress(100, &format!("Installed Streamline {tag} ({count} DLLs)"));
+    Ok(format!(
+        "Installed NVIDIA Streamline {tag} ({count} core DLLs + NVNGX mirror)"
+    ))
+}
+
+pub fn install_mfg_unlocker(larp_dir: &str, on_progress: ProgressFn<'_>) -> Result<String, String> {
+    let dir = Path::new(larp_dir);
+    let mfg_dir = dir.join("mfg");
+    let bin_dir = dir.join("bin");
+    fs::create_dir_all(&mfg_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
+
+    on_progress(2, "Querying dashdogy/MFG-Unlocker latest release...");
+    let client = http_client()?;
+    let rel: serde_json::Value = client
+        .get("https://api.github.com/repos/dashdogy/MFG-Unlocker/releases/latest")
+        .send()
+        .map_err(|e| format!("MFG-Unlocker API error: {e}"))?
+        .json()
+        .map_err(|e| format!("MFG-Unlocker JSON error: {e}"))?;
+
+    let tag = rel["tag_name"].as_str().unwrap_or("latest");
+    let assets = rel["assets"]
+        .as_array()
+        .ok_or("No MFG-Unlocker assets found")?;
+    let asset = assets
+        .iter()
+        .find(|a| a["name"].as_str().unwrap_or("").to_lowercase().ends_with(".zip"))
+        .ok_or("No MFG-Unlocker zip found")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Missing URL")?;
+
+    let zip_path = temp_zip("mfg-unlocker.zip");
+    download_with_progress(url, &zip_path, &format!("MFG Unlocker {tag}"), on_progress)?;
+
+    on_progress(86, "Installing MFGUnlocker as mfg\\winmm.dll...");
+    let file = File::open(&zip_path).map_err(|e| e.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut installed = false;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let norm = entry.name().replace('\\', "/");
+        let fname = Path::new(&norm)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if fname == "mfgunlocker.dll" || fname == "winmm.dll" {
+            let target = mfg_dir.join("winmm.dll");
+            let mut out = File::create(&target).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            installed = true;
+            break;
+        }
+    }
+
+    if !installed {
+        let _ = fs::remove_file(&zip_path);
+        return Err("MFGUnlocker.dll / winmm.dll not found inside archive".into());
+    }
+
+    let ui_ini = bin_dir.join("RTX40MFG-UI.ini");
+    if !ui_ini.exists() {
+        let _ = fs::write(&ui_ini, "[UI]\r\nFirstLaunchMenuShown=1\r\nPinnedFps=0\r\n");
+    }
+    let uni_json = bin_dir.join("RTXMFG-Universal.json");
+    if !uni_json.exists() {
+        let _ = fs::write(
+            &uni_json,
+            r#"{"followGame":true,"forceFrameGen":0,"forceReflex":0,"forceMultiplier":0}"#,
+        );
+    }
+
+    let _ = fs::remove_file(&zip_path);
+    on_progress(100, &format!("Installed MFG Unlocker {tag} -> mfg\\winmm.dll"));
+    Ok(format!(
+        "Installed MFG Unlocker {tag} to mfg\\winmm.dll (safe config created)"
+    ))
+}
+
+fn mirror_nvngx_to_streamline(larp_dir: &Path) {
+    let dlss_dir = larp_dir.join("bin").join("dlss");
+    let sl_dir = larp_dir.join("bin").join("streamline");
+    if !sl_dir.exists() {
+        return;
+    }
+    for fname in ["nvngx_dlss.dll", "nvngx_dlssg.dll"] {
+        let src = dlss_dir.join(fname);
+        let dst = sl_dir.join(fname);
+        if src.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
+pub fn apply_nv_profile(larp_dir: &str, mb: u32) -> Result<String, String> {
+    let larp_exe = Path::new(larp_dir).join("bin").join("larp.exe");
+    if !larp_exe.exists() {
+        return Err("bin\\larp.exe not found in selected Larp directory".into());
+    }
+    let exe_str = larp_exe.to_string_lossy().replace('\'', "''");
+    let ps = format!(
+        "Start-Process -FilePath '{exe_str}' -ArgumentList 'nv-profile','--mb','{mb}' -Verb RunAs -Wait"
+    );
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("Failed launching elevated nv-profile: {e}"))?;
+
+    if !status.success() {
+        return Err("UAC prompt cancelled or nv-profile failed".into());
+    }
+    Ok(format!("Applied NVIDIA shader heap: {mb} MiB"))
+}
