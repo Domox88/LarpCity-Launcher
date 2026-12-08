@@ -15,7 +15,7 @@ Lightweight, native **Rust + Windows WebView2** desktop launcher for **[LarpCity
 ## Requirements
 - Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime (built into Windows 11).
 - [Visual C++ 2015–2022 x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) (required by `larp.exe`).
-- Your own legally supplied game dump (`game_scarlett_master.exe`). **This launcher contains no game files, copyrighted assets, or proprietary DLLs.**
+- **This launcher contains no game files, copyrighted assets, or proprietary DLLs.**
 - *Only if using "Build from Source":* `git`, Rust (`stable`), Visual Studio 2022 C++ Build Tools, and Windows 10/11 SDK (`dxc.exe`).
 
 ## Portable Mode
