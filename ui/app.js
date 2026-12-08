@@ -459,9 +459,11 @@
       $('btn-delete-profile').disabled = false;
 
       ovSel.classList.remove('hidden');
+      const hasActive = active && list.some(p => p.name.toLowerCase() === active.toLowerCase());
+      const placeholder = hasActive ? '' : `<option value="" disabled selected>Switch profile…</option>`;
       ovSel.innerHTML =
-        `<option value="">${active ? `Profile: ${esc(active)}` : 'Switch profile…'}</option>` +
-        list.map(p => `<option value="${esc(p.name)}" ${p.name === active ? 'selected' : ''}>Profile: ${esc(p.name)}</option>`).join('');
+        placeholder +
+        list.map(p => `<option value="${esc(p.name)}" ${p.name.toLowerCase() === active.toLowerCase() ? 'selected' : ''}>Profile: ${esc(p.name)}</option>`).join('');
     }
 
     renderPlayProfileMenu();
