@@ -259,7 +259,10 @@
       $('play-label').textContent = 'Play';
       tbDot.className = 'tb-dot ready';
       liveDot.classList.add('hidden');
-      $('hero-caption').textContent = `Ready · ${cfg.console_profile === 'series-x' ? 'Xbox Series X' : 'Xbox Series S'} · ${cfg.frame_rate === 'default' ? 'Default' : cfg.frame_rate + ' FPS'} · Stream budget ${cfg.stream_budget === 'default' ? 'Default' : cfg.stream_budget + ' MB'}`;
+      const actProf = cfg.active_profile && (cfg.profiles || []).some(p => p.name.toLowerCase() === cfg.active_profile.toLowerCase())
+        ? `Profile: ${cfg.active_profile} · `
+        : '';
+      $('hero-caption').textContent = `Ready · ${actProf}${cfg.console_profile === 'series-x' ? 'Xbox Series X' : 'Xbox Series S'} · ${cfg.frame_rate === 'default' ? 'Default' : cfg.frame_rate + ' FPS'} · Stream budget ${cfg.stream_budget === 'default' ? 'Default' : cfg.stream_budget + ' MB'}`;
     }
 
     // First-run onboarding banner
