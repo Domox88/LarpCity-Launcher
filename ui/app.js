@@ -157,6 +157,7 @@
     } else if (ev.event === 'game_exited') {
       state.running = false;
       if (ev.data && ev.data.status) state.status = ev.data.status;
+      if (ev.data && ev.data.graphics) state.graphics = ev.data.graphics;
       renderAll();
       toast(`Game exited (code ${ev.data.code})`, ev.data.code === 0 ? 'ok' : 'err');
     }
@@ -881,6 +882,21 @@
     }
   }
 
+  async function syncGraphicsFromDisk() {
+    if (!state.config || state.busy) return;
+    try {
+      const res = await invoke('read_graphics');
+      if (res && res.graphics) {
+        const prev = JSON.stringify(state.graphics || {});
+        const next = JSON.stringify(res.graphics);
+        if (prev !== next) {
+          state.graphics = res.graphics;
+          renderAll();
+        }
+      }
+    } catch (_) {}
+  }
+
   async function saveGraphicsFromUi(showToast = false) {
     const updates = {};
     document.querySelectorAll('.gfx-select').forEach(el => { updates[el.dataset.key] = el.value; });
@@ -989,8 +1005,17 @@
         document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
         $(`tab-${btn.dataset.tab}`).classList.add('active');
+        if (btn.dataset.tab === 'graphics' || btn.dataset.tab === 'overview') {
+          syncGraphicsFromDisk();
+        }
       };
     });
+
+    // Auto-sync in-game F10 settings.ini changes on window focus & periodically while running
+    window.addEventListener('focus', () => syncGraphicsFromDisk());
+    setInterval(() => {
+      if (state.running) syncGraphicsFromDisk();
+    }, 3000);
 
     // Split Play button profile dropdown
     $('btn-play-menu').onclick = (e) => {

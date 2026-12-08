@@ -639,6 +639,7 @@ fn handle_command(
                 },
                 move |code| {
                     let status = inspect_build(&cfg_after);
+                    let gfx = read_graphics_settings(&cfg_after.larp_dir);
                     send_event(
                         &p_exit,
                         "log",
@@ -647,7 +648,7 @@ fn handle_command(
                     send_event(
                         &p_exit,
                         "game_exited",
-                        json!({ "code": code, "status": status }),
+                        json!({ "code": code, "status": status, "graphics": gfx }),
                     );
                 },
             ) {
@@ -672,6 +673,11 @@ fn handle_command(
                 let _ = open::that(target);
             }
             send_response(proxy, id, true, json!({}));
+        }
+        "read_graphics" => {
+            let larp_dir = cfg_arc.lock().unwrap().larp_dir.clone();
+            let gfx = read_graphics_settings(&larp_dir);
+            send_response(proxy, id, true, json!({ "graphics": gfx }));
         }
         "read_log" => {
             let larp_dir = cfg_arc.lock().unwrap().larp_dir.clone();
