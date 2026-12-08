@@ -29,7 +29,7 @@
   const BUDGET_PRESETS = ['default', '1500', '2000', '2500', '3000', '3500', '4000', '4500', '5000', '6000'];
 
   let state = {
-    launcherVersion: 'v1.1.0',
+    launcherVersion: 'v1.0.0',
     launcherUpdate: null,
     config: null,
     status: null,
@@ -595,7 +595,7 @@
 
   function renderLauncherUpdate() {
     const lu = state.launcherUpdate;
-    const ver = (lu && lu.current_version) || state.launcherVersion || 'v1.1.0';
+    const ver = (lu && lu.current_version) || state.launcherVersion || 'v1.0.0';
     $('settings-launcher-ver').textContent = `LarpCity Launcher ${ver} · Native Rust + WebView2`;
     $('set-launcher-ver-badge').textContent = ver;
 
