@@ -307,6 +307,8 @@ pub struct BuildStatus {
     pub streamline_files: Vec<String>,
     pub mfg_installed: bool,
     pub mfg_path: String,
+    pub optiscaler_installed: bool,
+    pub optiscaler_files: Vec<String>,
     pub last_avg_fps: Option<f64>,
     pub last_vram_mb: Option<u32>,
     pub detected_larp_folders: Vec<String>,
@@ -369,6 +371,22 @@ pub fn inspect_build(cfg: &LauncherConfig) -> BuildStatus {
         }
     }
 
+    let mut optiscaler_files = Vec::new();
+    let bin_dir = larp_dir.join("bin");
+    for fname in [
+        "dxgi.dll",
+        "OptiScaler.ini",
+        "libxess_fg.dll",
+        "libxell.dll",
+        "libxess.dll",
+    ] {
+        if bin_dir.join(fname).exists() {
+            optiscaler_files.push(fname.to_string());
+        }
+    }
+    let optiscaler_installed =
+        bin_dir.join("dxgi.dll").exists() && bin_dir.join("OptiScaler.ini").exists();
+
     let (last_avg_fps, last_vram_mb) =
         parse_last_play_stats(&larp_dir.join("logs").join("play.log"));
 
@@ -401,6 +419,8 @@ pub fn inspect_build(cfg: &LauncherConfig) -> BuildStatus {
         streamline_files,
         mfg_installed,
         mfg_path,
+        optiscaler_installed,
+        optiscaler_files,
         last_avg_fps,
         last_vram_mb,
         detected_larp_folders,

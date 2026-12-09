@@ -435,6 +435,20 @@
       if (wrap) wrap.classList.toggle('hidden', st.mfg_installed);
     }
 
+    const pOpti = $('pill-opti');
+    if (pOpti) {
+      pOpti.textContent = st.optiscaler_installed ? 'Installed' : 'Optional';
+      pOpti.className = `pill ${st.optiscaler_installed ? 'ok' : ''}`;
+      const optiFiles = st.optiscaler_files || [];
+      $('files-opti').innerHTML = st.optiscaler_installed
+        ? optiFiles.map(f => `<span class="file-chip">${esc(f)}</span>`).join('')
+        : `<span class="file-empty">Optional — needed only on RTX 20/30 for 2x–6x DLSS/XeFG frame generation (not needed on RTX 40/50 or AMD)</span>`;
+      const optiInstallBtn = document.querySelector('[data-install="optiscaler"]');
+      const optiRemoveBtn = document.querySelector('[data-remove="optiscaler"]');
+      if (optiInstallBtn) optiInstallBtn.classList.toggle('hidden', !!st.optiscaler_installed);
+      if (optiRemoveBtn) optiRemoveBtn.classList.toggle('hidden', !st.optiscaler_installed);
+    }
+
     const bundleBtn = document.querySelector('[data-install="dlss_fsr"]');
     if (bundleBtn) bundleBtn.classList.toggle('hidden', dlssOk && fsrOk);
 
@@ -1342,6 +1356,26 @@
           toast(res.message);
         } catch (e) {
           toast(`Install failed: ${e}`, 'err');
+        } finally {
+          state.busy = false;
+          btn.disabled = false;
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-remove]').forEach(btn => {
+      btn.onclick = async () => {
+        if (state.busy) return;
+        state.busy = true;
+        btn.disabled = true;
+        try {
+          const res = await invoke('remove_component', { kind: btn.dataset.remove });
+          state.status = res.status;
+          if (res.config) state.config = res.config;
+          renderAll();
+          toast(res.message);
+        } catch (e) {
+          toast(`Remove failed: ${e}`, 'err');
         } finally {
           state.busy = false;
           btn.disabled = false;

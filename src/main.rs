@@ -18,7 +18,8 @@ use github::{check_launcher_update, check_updates, LauncherUpdateInfo, ReleaseIn
 use hardware::detect_hardware;
 use installer::{
     apply_nv_profile, cleanup_old_launcher_exe, install_dlss_or_fsr, install_mfg_unlocker,
-    install_or_update_larp, install_streamline, self_update_launcher,
+    install_optiscaler, install_or_update_larp, install_streamline, remove_optiscaler,
+    self_update_launcher,
 };
 use runner::{read_tail_log, GameRunner};
 use serde::Deserialize;
@@ -595,15 +596,19 @@ fn handle_command(
                 "dlss_fsr" => install_dlss_or_fsr(&larp_dir, "both", &cb),
                 "streamline" => install_streamline(&larp_dir, &cb),
                 "mfg" => install_mfg_unlocker(&larp_dir, &cb),
+                "optiscaler" => install_optiscaler(&larp_dir, &cb),
                 _ => Err(format!("Unknown component: {kind}")),
             };
             match result {
                 Ok(summary) => {
-                    // Auto-enable LARP_MFG_UNLOCKER when user installs MFG Unlocker
+                    // Auto-enable matching launch flags when installing MFG Unlocker or OptiScaler
                     let cfg = {
                         let mut guard = cfg_arc.lock().unwrap();
                         if kind == "mfg" {
                             guard.env_flags.insert("LARP_MFG_UNLOCKER".into(), "1".into());
+                            let _ = save_config(&guard);
+                        } else if kind == "optiscaler" {
+                            guard.env_flags.insert("LARP_FG_BACKEND".into(), "streamline".into());
                             let _ = save_config(&guard);
                         }
                         guard.clone()
@@ -625,6 +630,41 @@ fn handle_command(
                     );
                     send_response(proxy, id, false, json!(e));
                 }
+            }
+        }
+        "remove_component" => {
+            let kind = msg.args.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+            let larp_dir = cfg_arc.lock().unwrap().larp_dir.clone();
+            let result = match kind {
+                "optiscaler" => remove_optiscaler(&larp_dir),
+                _ => Err(format!("Cannot remove component: {kind}")),
+            };
+            match result {
+                Ok(summary) => {
+                    let cfg = {
+                        let mut guard = cfg_arc.lock().unwrap();
+                        if kind == "optiscaler"
+                            && guard
+                                .env_flags
+                                .get("LARP_FG_BACKEND")
+                                .map(|v| v == "streamline")
+                                .unwrap_or(false)
+                        {
+                            guard.env_flags.insert("LARP_FG_BACKEND".into(), "auto".into());
+                            let _ = save_config(&guard);
+                        }
+                        guard.clone()
+                    };
+                    let status = inspect_build(&cfg);
+                    send_event(proxy, "log", json!(format!("[Installer] {summary}")));
+                    send_response(
+                        proxy,
+                        id,
+                        true,
+                        json!({ "message": summary, "status": status, "config": cfg }),
+                    );
+                }
+                Err(e) => send_response(proxy, id, false, json!(e)),
             }
         }
         "apply_nv_profile" => {
