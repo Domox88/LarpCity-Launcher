@@ -240,6 +240,7 @@
     const playCaret = $('btn-play-menu');
     playBtn.disabled = state.busy;
     playCaret.disabled = state.busy;
+    $('btn-hero-update').disabled = state.busy;
 
     const canPlay = !state.running && st.larp_exe_exists && st.game_exe_exists;
     playCaret.classList.toggle('hidden', !canPlay);
@@ -1119,8 +1120,11 @@
     $('btn-set-vcredist').onclick = () => invoke('open_path', { path: 'https://aka.ms/vs/17/release/vc_redist.x64.exe' });
 
     $('btn-hero-update').onclick = async () => {
-      if (state.updates && (state.updates.update_available || !state.status.larp_exe_exists)) {
-        document.querySelector('.tab[data-tab="updates"]').click();
+      if (state.busy) return;
+      if (state.updates && state.updates.update_available && state.updates.latest_release) {
+        await doInstallOrUpdate();
+      } else if (state.updates && !state.status.larp_exe_exists && state.updates.latest_release) {
+        await doInstallOrUpdate();
       } else {
         await doCheckUpdates(false);
       }
