@@ -225,7 +225,7 @@
 
     // Hero badges & metrics
     const resolvedTrack = getResolvedTrack();
-    $('hero-track-label').textContent = resolvedTrack === 'amd' ? 'AMD' : 'NVIDIA';
+    $('hero-track-label').textContent = formatTrackLabel(resolvedTrack);
     $('hero-version-badge').textContent = st.larp_exe_exists ? (st.installed_version || 'Installed') : 'Not Installed';
     $('hero-channel-label').textContent = cfg.release_channel === 'experimental' ? 'Experimental' : 'Stable';
     $('metric-fps').textContent = st.last_avg_fps ? `${st.last_avg_fps} fps` : '-- fps';
@@ -451,9 +451,16 @@
     renderProfiles();
   }
 
+  function formatTrackLabel(tr) {
+    if (tr === 'amd') return 'AMD';
+    if (tr === 'arc' || tr === 'intel') return 'Intel Arc';
+    return 'NVIDIA';
+  }
+
   function getResolvedTrack() {
     const cfgTrack = (state.config && state.config.gpu_track) || 'auto';
     if (cfgTrack === 'amd') return 'amd';
+    if (cfgTrack === 'arc' || cfgTrack === 'intel') return 'arc';
     if (cfgTrack === 'nvidia') return 'nvidia';
     return (state.hardware && state.hardware.recommended_track) || 'nvidia';
   }
@@ -612,12 +619,12 @@
     $('hw-ram').textContent = hw.ram_gb ? `${hw.ram_gb} GB` : 'Unknown';
     $('hw-cpu').textContent = `${hw.cpu_name}${hw.cpu_threads ? ` (${hw.cpu_threads}T)` : ''}`;
     $('hw-driver').textContent = hw.driver_version || 'Unknown';
-    $('hw-track').textContent = hw.recommended_track === 'amd' ? 'AMD (Auto)' : 'NVIDIA (Auto)';
+    $('hw-track').textContent = `${formatTrackLabel(hw.recommended_track)} (Auto)`;
     $('hw-heap').textContent = hw.nv_shader_heap || 'Unknown';
     $('pc-rec-note').textContent = hw.recommendation_note || '';
     const autoOpt = $('opt-track-auto-lbl');
     if (autoOpt) {
-      autoOpt.textContent = `Auto (Detected: ${hw.recommended_track === 'amd' ? 'AMD' : 'NVIDIA'})`;
+      autoOpt.textContent = `Auto (Detected: ${formatTrackLabel(hw.recommended_track)})`;
     }
 
     const heapOk = (hw.nv_shader_heap || '').includes('1024') || (hw.nv_shader_heap || '').includes('2048');
@@ -729,7 +736,7 @@
       statusBox.classList.add('has-update');
       $('hero-update-text').textContent = 'Releases';
       $('upd-headline').textContent = `Ready to install LarpCity ${u.latest_version}`;
-      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      const trackLabel = formatTrackLabel(u.gpu_track || 'nvidia');
       $('upd-meta').textContent = `Track: ${trackLabel} · Channel: ${u.channel} · Official FULL Windows ${trackLabel} package with SHA-256 verification.`;
       instBtn.textContent = `Install ${u.latest_version}`;
       instBtn.classList.remove('hidden');
@@ -743,17 +750,29 @@
       $('hero-update-text').textContent = `Update → ${u.latest_version}`;
       $('upd-headline').textContent = `Update available: ${u.installed_version} → ${u.latest_version} (${u.pending_count} release${u.pending_count > 1 ? 's' : ''} behind)`;
       const impact = u.latest_release ? u.latest_release.cache_impact : 'UNKNOWN';
-      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      const trackLabel = formatTrackLabel(u.gpu_track || 'nvidia');
       $('upd-meta').textContent = `Track: ${trackLabel} · Channel: ${u.channel} · Shader cache impact: ${impact}${impact === 'FULL' ? ' (one-time recompile on first launch)' : impact === 'NONE' ? ' (reuses existing cache!)' : ''}`;
       instBtn.textContent = `Update to ${u.latest_version}`;
       instBtn.classList.remove('hidden');
+    } else if (!u.latest_release) {
+      heroBadge.classList.add('hidden');
+      tabPill.classList.add('hidden');
+      heroUpdBtn.classList.remove('highlight');
+      statusBox.classList.remove('has-update');
+      $('hero-update-text').textContent = 'No builds';
+      const trackLabel = formatTrackLabel(u.gpu_track || 'nvidia');
+      $('upd-headline').textContent = `No ${trackLabel} builds found on ${u.channel} channel`;
+      $('upd-meta').textContent = u.channel === 'stable'
+        ? `Try switching Release Channel to Experimental for ${trackLabel} test builds.`
+        : `No matching ${trackLabel} Windows builds were found in recent GitHub releases.`;
+      instBtn.classList.add('hidden');
     } else {
       heroBadge.classList.add('hidden');
       tabPill.classList.add('hidden');
       heroUpdBtn.classList.remove('highlight');
       statusBox.classList.remove('has-update');
       $('hero-update-text').textContent = 'Up to date';
-      const trackLabel = (u.gpu_track || 'nvidia').toUpperCase();
+      const trackLabel = formatTrackLabel(u.gpu_track || 'nvidia');
       $('upd-headline').textContent = `Up to date on ${trackLabel} / ${u.channel} (${u.installed_version})`;
       $('upd-meta').textContent = `Latest on ${trackLabel} (${u.channel}): ${u.latest_version}`;
       instBtn.classList.add('hidden');
@@ -956,7 +975,7 @@
       state.updates = res;
       renderUpdates();
       if (!silent) {
-        const tr = (res.gpu_track || 'nvidia').toUpperCase();
+        const tr = formatTrackLabel(res.gpu_track || 'nvidia');
         toast(res.update_available ? `Update ${res.latest_version} (${tr}) available!` : `Latest on ${tr} (${res.channel}): ${res.latest_version}`);
       }
     } catch (e) {

@@ -603,7 +603,7 @@
           <div class="sec-header">
             <div>
               <h2 class="sec-title">Updates &amp; Changelog</h2>
-              <p class="sec-sub">Tracks <code>larpcity/larp</code> Windows NVIDIA &amp; AMD builds with SHA-256 verification and combined pending changelogs.</p>
+              <p class="sec-sub">Tracks <code>larpcity/larp</code> Windows NVIDIA, AMD &amp; Intel Arc builds with SHA-256 verification and combined pending changelogs.</p>
             </div>
             <button class="btn-small btn-accent" id="btn-check-updates">Check GitHub Now</button>
           </div>
@@ -616,6 +616,7 @@
                   <option value="auto" id="opt-track-auto-lbl">Auto (Detect GPU)</option>
                   <option value="nvidia">NVIDIA (Windows NVIDIA builds)</option>
                   <option value="amd">AMD (Windows AMD builds)</option>
+                  <option value="arc">Intel Arc (Windows Arc builds)</option>
                 </select>
               </div>
               <div class="field-inline">
@@ -755,12 +756,13 @@
             <div class="s-row">
               <div class="s-info">
                 <div class="s-title">GPU build track</div>
-                <div class="s-desc">Auto detects your GPU vendor and picks the matching AMD or NVIDIA Windows build automatically.</div>
+                <div class="s-desc">Auto detects your GPU vendor and picks the matching NVIDIA, AMD, or Intel Arc Windows build automatically.</div>
               </div>
               <div class="seg-group" id="seg-track">
                 <button class="seg" data-track="auto">Auto</button>
                 <button class="seg" data-track="nvidia">NVIDIA</button>
                 <button class="seg" data-track="amd">AMD</button>
+                <button class="seg" data-track="arc">Intel Arc</button>
               </div>
             </div>
             <div class="s-row">

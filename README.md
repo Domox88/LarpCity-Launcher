@@ -3,7 +3,7 @@
 Lightweight, native **Rust + Windows WebView2** desktop launcher for **[LarpCity (`larpcity/larp`)](https://github.com/larpcity/larp)** (~4 MB single standalone `.exe`, ~38 MB RAM, zero Electron bloat).
 
 ## Features
-- **Automatic AMD & NVIDIA GPU Detection:** Detects your discrete GPU and true 64-bit VRAM automatically, picking the matching **Windows AMD** or **Windows NVIDIA** build track from `larpcity/larp` (with manual `Auto / NVIDIA / AMD` switching in Updates & Settings).
+- **Automatic NVIDIA, AMD & Intel Arc GPU Detection:** Detects your discrete GPU and true 64-bit VRAM automatically, picking the matching **Windows NVIDIA**, **Windows AMD**, or **Windows Intel Arc** build track from `larpcity/larp` (with manual `Auto / NVIDIA / AMD / Intel Arc` switching in Updates & Settings).
 - **1-Click Install & Auto-Updater:** Downloads official `FULL` or `UPDATE` packages directly from `larpcity/larp` GitHub Releases with automatic **SHA-256 verification** while preserving your saves, settings, and shader cache.
 - **Release Channels & Combined Pending Changelogs:** Switch between **Stable** and **Experimental** (RCs / pre-releases), and view either the latest release notes or a combined changelog across all pending updates.
 - **Built-In Launcher Self-Updater:** Automatically checks for new `LarpCityLauncher` releases on GitHub and updates + restarts itself in 1 click with SHA-256 verification.

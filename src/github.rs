@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=30";
+const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=40";
 const LAUNCHER_LATEST_API: &str =
     "https://api.github.com/repos/Domox88/LarpCity-Launcher/releases/latest";
 
@@ -40,7 +40,7 @@ pub struct ReleaseInfo {
     pub title: String,
     pub published_at: String,
     pub prerelease: bool,
-    pub gpu_track: String,    // "nvidia" | "amd"
+    pub gpu_track: String,    // "nvidia" | "amd" | "arc"
     pub cache_impact: String, // "NONE" | "FULL" | "PARTIAL" | "UNKNOWN"
     pub body: String,
     pub html_url: String,
@@ -55,7 +55,7 @@ pub struct ReleaseInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateCheckResult {
     pub channel: String,
-    pub gpu_track: String, // resolved: "nvidia" | "amd"
+    pub gpu_track: String, // resolved: "nvidia" | "amd" | "arc"
     pub installed_version: String,
     pub latest_version: String,
     pub update_available: bool,
@@ -117,13 +117,13 @@ pub fn check_launcher_update() -> Result<LauncherUpdateInfo, String> {
 
 pub fn check_updates(
     channel: &str,
-    gpu_track: &str, // "nvidia" | "amd"
+    gpu_track: &str, // "nvidia" | "amd" | "arc"
     installed_version: &str,
 ) -> Result<UpdateCheckResult, String> {
-    let resolved_track = if gpu_track.eq_ignore_ascii_case("amd") {
-        "amd"
-    } else {
-        "nvidia"
+    let resolved_track = match gpu_track.to_lowercase().as_str() {
+        "amd" => "amd",
+        "arc" | "intel" => "arc",
+        _ => "nvidia",
     };
 
     let client = http_client()?;
@@ -153,35 +153,43 @@ pub fn check_updates(
         let is_rc_tag = tl.contains("-rc") || tl.contains("-beta") || tl.contains("-alpha");
 
         let (update_asset, full_asset) = if resolved_track == "amd" {
-            // AMD track: pick releases that provide Windows AMD assets (*-windows-amd-FULL/UPDATE.zip)
+            // AMD track: strictly match *-windows-amd-FULL/UPDATE.zip
             // Note: larpcity marks non-RC -amd releases as GitHub prerelease so they don't replace NVIDIA 'Latest'.
             if channel == "stable" && is_rc_tag {
                 continue;
             }
             let upd = r.assets.iter().find(|a| {
-                let n = a.name.to_lowercase();
-                n.contains("windows") && n.contains("amd") && n.ends_with("update.zip")
+                a.name.to_lowercase().ends_with("-windows-amd-update.zip")
             });
             let full = r.assets.iter().find(|a| {
-                let n = a.name.to_lowercase();
-                n.contains("windows") && n.contains("amd") && n.ends_with("full.zip")
+                a.name.to_lowercase().ends_with("-windows-amd-full.zip")
+            });
+            (upd, full)
+        } else if resolved_track == "arc" {
+            // Intel Arc track: strictly match *-windows-arc-FULL/UPDATE.zip
+            if channel == "stable" && is_rc_tag {
+                continue;
+            }
+            let upd = r.assets.iter().find(|a| {
+                a.name.to_lowercase().ends_with("-windows-arc-update.zip")
+            });
+            let full = r.assets.iter().find(|a| {
+                a.name.to_lowercase().ends_with("-windows-arc-full.zip")
             });
             (upd, full)
         } else {
-            // NVIDIA track: skip -amd tags and pick Windows non-AMD assets
-            if tl.contains("-amd") {
+            // NVIDIA track: exclude vendor-specific tags (-amd, -arc) and strictly match *-windows-FULL/UPDATE.zip
+            if tl.contains("-amd") || tl.contains("-arc") {
                 continue;
             }
             if channel == "stable" && (r.prerelease || is_rc_tag) {
                 continue;
             }
             let upd = r.assets.iter().find(|a| {
-                let n = a.name.to_lowercase();
-                n.contains("windows") && !n.contains("amd") && n.ends_with("update.zip")
+                a.name.to_lowercase().ends_with("-windows-update.zip")
             });
             let full = r.assets.iter().find(|a| {
-                let n = a.name.to_lowercase();
-                n.contains("windows") && !n.contains("amd") && n.ends_with("full.zip")
+                a.name.to_lowercase().ends_with("-windows-full.zip")
             });
             (upd, full)
         };
@@ -223,11 +231,18 @@ pub fn check_updates(
         || installed_version.is_empty()
         || installed_version.starts_with("Source");
 
-    // Also treat switching between NVIDIA <-> AMD tracks as an available switch/install
-    let installed_is_amd = installed_version.to_lowercase().contains("-amd");
+    // Also treat switching between NVIDIA / AMD / Intel Arc tracks as an available switch/install
+    let installed_lower = installed_version.to_lowercase();
+    let installed_is_amd = installed_lower.contains("-amd");
+    let installed_is_arc = installed_lower.contains("-arc");
     let track_mismatch = !is_uninstalled_or_dev
-        && ((resolved_track == "amd" && !installed_is_amd && !filtered.iter().any(|r| r.tag == installed_version))
-            || (resolved_track == "nvidia" && installed_is_amd));
+        && ((resolved_track == "amd"
+            && !installed_is_amd
+            && !filtered.iter().any(|r| r.tag == installed_version))
+            || (resolved_track == "arc"
+                && !installed_is_arc
+                && !filtered.iter().any(|r| r.tag == installed_version))
+            || (resolved_track == "nvidia" && (installed_is_amd || installed_is_arc)));
 
     let installed_sem = parse_semver(installed_version);
     let mut pending = Vec::new();

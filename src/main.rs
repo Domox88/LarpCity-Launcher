@@ -184,14 +184,13 @@ fn main() -> wry::Result<()> {
 fn resolve_track(cfg_track: &str, detected: &str) -> String {
     match cfg_track.to_lowercase().as_str() {
         "amd" => "amd".into(),
+        "arc" | "intel" => "arc".into(),
         "nvidia" => "nvidia".into(),
-        _ => {
-            if detected.eq_ignore_ascii_case("amd") {
-                "amd".into()
-            } else {
-                "nvidia".into()
-            }
-        }
+        _ => match detected.to_lowercase().as_str() {
+            "amd" => "amd".into(),
+            "arc" | "intel" => "arc".into(),
+            _ => "nvidia".into(),
+        },
     }
 }
 

@@ -9,7 +9,7 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 pub struct HardwareInfo {
     pub gpu_name: String,
     pub gpu_vendor: String, // "nvidia" | "amd" | "intel" | "unknown"
-    pub recommended_track: String, // "nvidia" | "amd"
+    pub recommended_track: String, // "nvidia" | "amd" | "arc"
     pub vram_gb: f64,
     pub ram_gb: u32,
     pub cpu_name: String,
@@ -183,6 +183,8 @@ if (-not $bestGpuName) {
 
     let recommended_track = if gpu_vendor == "amd" {
         "amd".to_string()
+    } else if gpu_vendor == "intel" {
+        "arc".to_string()
     } else {
         "nvidia".to_string()
     };
@@ -281,6 +283,18 @@ if (-not $bestGpuName) {
             "6 GB NVIDIA VRAM — Use Series S + 1500 MB stream budget + 2 levels down textures.".to_string()
         } else {
             "NVIDIA GPU detected — Series S is recommended for best stability and VRAM headroom.".to_string()
+        }
+    } else if gpu_vendor == "intel" {
+        if vram_gb > 0.0 {
+            format!(
+                "{} ({:.0} GB Intel Arc VRAM) — Intel Arc Windows build track selected (B-series supported; use Experimental channel + FSR upscaling).",
+                gpu_name, vram_gb
+            )
+        } else {
+            format!(
+                "{} — Intel Arc Windows build track selected (B-series supported; use Experimental channel + FSR upscaling).",
+                gpu_name
+            )
         }
     } else {
         format!(

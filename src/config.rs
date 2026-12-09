@@ -39,7 +39,7 @@ pub struct LauncherConfig {
     pub game_dir: String,
     pub console_profile: String, // "series-s" | "series-x"
     pub release_channel: String, // "stable" | "experimental"
-    pub gpu_track: String,       // "auto" | "nvidia" | "amd"
+    pub gpu_track: String,       // "auto" | "nvidia" | "amd" | "arc"
     pub auto_check_updates: bool,
     pub auto_tuned: bool, // true once first-run hardware defaults have been applied
     pub skip_intro: bool,
@@ -80,7 +80,7 @@ impl Default for LauncherConfig {
             game_dir,
             console_profile: "series-s".into(),
             release_channel: "stable".into(), // Public default: Stable
-            gpu_track: "auto".into(),         // Auto-detect AMD vs NVIDIA
+            gpu_track: "auto".into(),         // Auto-detect NVIDIA / AMD / Intel Arc
             auto_check_updates: true,
             auto_tuned: false,
             skip_intro: true,
