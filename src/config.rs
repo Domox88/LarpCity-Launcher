@@ -49,6 +49,9 @@ pub struct LauncherConfig {
     pub extra_env: String,
     pub active_profile: String,
     pub profiles: Vec<SavedProfile>,
+    pub total_playtime_secs: u64,
+    pub last_session_secs: u64,
+    pub playtime_imported: bool,
 }
 
 impl Default for LauncherConfig {
@@ -90,6 +93,9 @@ impl Default for LauncherConfig {
             extra_env: String::new(),
             active_profile: String::new(),
             profiles: Vec::new(),
+            total_playtime_secs: 0,
+            last_session_secs: 0,
+            playtime_imported: false,
         }
     }
 }
@@ -672,4 +678,200 @@ pub fn delete_profile_by_name(cfg: &mut LauncherConfig, name: &str) -> Result<()
     }
     save_config(cfg)?;
     Ok(())
+}
+
+/// One-time retroactive playtime import from existing `bin\RTXMFG-*.log` and `logs\play.log`
+/// files inside `cfg.larp_dir`. Deduplicates overlapping log files by modification time.
+pub fn import_retroactive_playtime(cfg: &mut LauncherConfig) -> bool {
+    if cfg.playtime_imported || cfg.total_playtime_secs > 0 {
+        return false;
+    }
+    cfg.playtime_imported = true;
+
+    let larp_dir = Path::new(&cfg.larp_dir);
+    if !larp_dir.exists() {
+        return false;
+    }
+
+    // (end_unix_secs, duration_secs)
+    let mut sessions: Vec<(u64, u64)> = Vec::new();
+
+    // 1) Parse RTXMFG-*.log files in bin\ (each stores a distinct past run)
+    let bin_dir = larp_dir.join("bin");
+    if let Ok(entries) = fs::read_dir(&bin_dir) {
+        for e in entries.flatten() {
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.starts_with("RTXMFG-") || !name.ends_with(".log") {
+                continue;
+            }
+            if let Some((end_ts, dur)) = parse_rtxmfg_session(&path) {
+                if dur >= 10 && dur <= 86400 {
+                    sessions.push((end_ts, dur));
+                }
+            }
+        }
+    }
+
+    // 2) Parse logs\play.log (if not already represented by an RTXMFG log within +/- 180s)
+    let play_log = larp_dir.join("logs").join("play.log");
+    if let Some((end_ts, dur)) = parse_play_log_session(&play_log) {
+        let overlaps = sessions
+            .iter()
+            .any(|(ets, _)| ets.abs_diff(end_ts) <= 180);
+        if !overlaps && dur >= 10 && dur <= 86400 {
+            sessions.push((end_ts, dur));
+        }
+    }
+
+    if sessions.is_empty() {
+        return false;
+    }
+
+    sessions.sort_by_key(|(end_ts, _)| *end_ts);
+    let total: u64 = sessions.iter().map(|(_, d)| *d).sum();
+    let last = sessions.last().map(|(_, d)| *d).unwrap_or(0);
+
+    cfg.total_playtime_secs = total;
+    cfg.last_session_secs = last;
+    let _ = save_config(cfg);
+    true
+}
+
+fn file_modified_unix(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn parse_hms_secs(s: &str) -> Option<u64> {
+    let mut parts = s.split(':');
+    let h: u64 = parts.next()?.parse().ok()?;
+    let m: u64 = parts.next()?.parse().ok()?;
+    let sec_str = parts.next()?.split('.').next()?;
+    let sec: u64 = sec_str.parse().ok()?;
+    if h < 24 && m < 60 && sec < 60 {
+        Some(h * 3600 + m * 60 + sec)
+    } else {
+        None
+    }
+}
+
+fn parse_iso_utc_secs(line: &str) -> Option<u64> {
+    // Matches YYYY-MM-DDTHH:MM:SS anywhere near start of line
+    let bytes = line.as_bytes();
+    if bytes.len() < 19 {
+        return None;
+    }
+    let prefix = &line[..19];
+    if &prefix[4..5] != "-" || &prefix[7..8] != "-" || &prefix[10..11] != "T" {
+        return None;
+    }
+    let y: i64 = prefix[0..4].parse().ok()?;
+    let mo: i64 = prefix[5..7].parse().ok()?;
+    let d: i64 = prefix[8..10].parse().ok()?;
+    let hms = parse_hms_secs(&prefix[11..19])?;
+    let days = days_from_civil(y, mo, d);
+    if days < 0 {
+        return None;
+    }
+    Some((days as u64) * 86400 + hms)
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+fn parse_rtxmfg_session(path: &Path) -> Option<(u64, u64)> {
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len < 64 {
+        return None;
+    }
+    // Read start time from first 16 lines: "Session: process ... started YYYY-MM-DD HH:MM:SS"
+    let reader = BufReader::new(&file);
+    let mut start_hms: Option<u64> = None;
+    for line in reader.lines().take(16).map_while(Result::ok) {
+        if let Some(idx) = line.find(" started ") {
+            let rest = &line[idx + 9..];
+            // Expect "YYYY-MM-DD HH:MM:SS"
+            if rest.len() >= 19 {
+                start_hms = parse_hms_secs(&rest[11..19]);
+                break;
+            }
+        }
+    }
+    let start_tod = start_hms?;
+
+    // Read tail bytes for last "[HH:MM:SS." line
+    let tail_size = len.min(8192);
+    file.seek(SeekFrom::End(-(tail_size as i64))).ok()?;
+    let mut buf = Vec::with_capacity(tail_size as usize);
+    file.read_to_end(&mut buf).ok()?;
+    let tail_text = String::from_utf8_lossy(&buf);
+
+    let mut end_tod: Option<u64> = None;
+    for line in tail_text.lines().rev() {
+        let t = line.trim();
+        if t.starts_with('[') && t.len() >= 10 {
+            if let Some(hms) = parse_hms_secs(&t[1..9]) {
+                end_tod = Some(hms);
+                break;
+            }
+        }
+    }
+    let end_tod = end_tod?;
+    let dur = if end_tod >= start_tod {
+        end_tod - start_tod
+    } else {
+        (end_tod + 86400) - start_tod
+    };
+    Some((file_modified_unix(path), dur))
+}
+
+fn parse_play_log_session(path: &Path) -> Option<(u64, u64)> {
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len < 64 {
+        return None;
+    }
+
+    let reader = BufReader::new(&file);
+    let mut first_ts: Option<u64> = None;
+    for line in reader.lines().take(120).map_while(Result::ok) {
+        if let Some(ts) = parse_iso_utc_secs(&line) {
+            first_ts = Some(ts);
+            break;
+        }
+    }
+    let first_ts = first_ts?;
+
+    let tail_size = len.min(16384);
+    file.seek(SeekFrom::End(-(tail_size as i64))).ok()?;
+    let mut buf = Vec::with_capacity(tail_size as usize);
+    file.read_to_end(&mut buf).ok()?;
+    let tail_text = String::from_utf8_lossy(&buf);
+
+    let mut last_ts: Option<u64> = None;
+    for line in tail_text.lines().rev() {
+        if let Some(ts) = parse_iso_utc_secs(line) {
+            last_ts = Some(ts);
+            break;
+        }
+    }
+    let last_ts = last_ts?;
+    if last_ts <= first_ts {
+        return None;
+    }
+    Some((file_modified_unix(path), last_ts - first_ts))
 }

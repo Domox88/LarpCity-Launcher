@@ -402,12 +402,12 @@ html, body {
 
 .hero-metrics {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 24px;
   margin-top: 15px;
 }
 
-.metric-div { width: 1px; height: 24px; background: rgba(255, 255, 255, 0.11); }
+.metric-div { width: 1px; height: 24px; margin-top: 6px; background: rgba(255, 255, 255, 0.11); }
 .metric-val {
   font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
   font-size: 16.5px;
@@ -416,6 +416,7 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 .metric-label { font-size: 11px; color: rgba(215, 215, 228, 0.62); }
+.metric-sub { font-size: 10px; color: rgba(215, 215, 228, 0.44); margin-top: 1px; font-variant-numeric: tabular-nums; }
 
 .hero-actions {
   display: flex;

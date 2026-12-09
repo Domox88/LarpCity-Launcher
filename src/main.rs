@@ -10,9 +10,9 @@ mod runner;
 use builder::{build_from_source, check_build_tools};
 use config::{
     apply_first_run_hardware_defaults, apply_profile_by_name, auto_find_game_dir,
-    delete_profile_by_name, inspect_build, load_config, read_graphics_settings,
-    reset_untested_graphics, save_config, save_profile_snapshot, write_graphics_settings,
-    LauncherConfig, SavedProfile,
+    delete_profile_by_name, import_retroactive_playtime, inspect_build, load_config,
+    read_graphics_settings, reset_untested_graphics, save_config, save_profile_snapshot,
+    write_graphics_settings, LauncherConfig, SavedProfile,
 };
 use github::{check_launcher_update, check_updates, LauncherUpdateInfo, ReleaseInfo};
 use hardware::detect_hardware;
@@ -207,7 +207,11 @@ fn handle_command(
     let id = msg.id;
     match msg.cmd.as_str() {
         "init_state" => {
-            let cfg = cfg_arc.lock().unwrap().clone();
+            let cfg = {
+                let mut guard = cfg_arc.lock().unwrap();
+                import_retroactive_playtime(&mut guard);
+                guard.clone()
+            };
             let status = inspect_build(&cfg);
             let gfx = read_graphics_settings(&cfg.larp_dir);
             let logs = read_tail_log(&cfg.larp_dir, 200);
@@ -286,6 +290,15 @@ fn handle_command(
         "save_config" => match serde_json::from_value::<LauncherConfig>(msg.args) {
             Ok(mut new_cfg) => {
                 new_cfg.auto_tuned = true;
+                {
+                    let prev = cfg_arc.lock().unwrap();
+                    new_cfg.total_playtime_secs =
+                        new_cfg.total_playtime_secs.max(prev.total_playtime_secs);
+                    if prev.last_session_secs > 0 && new_cfg.last_session_secs == 0 {
+                        new_cfg.last_session_secs = prev.last_session_secs;
+                    }
+                    new_cfg.playtime_imported = new_cfg.playtime_imported || prev.playtime_imported;
+                }
                 match save_config(&new_cfg) {
                     Ok(()) => {
                         let status = inspect_build(&new_cfg);
@@ -693,8 +706,10 @@ fn handle_command(
             let cfg = cfg_arc.lock().unwrap().clone();
             let _ = save_config(&cfg);
             let p_log = proxy.clone();
+            let p_tick = proxy.clone();
             let p_exit = proxy.clone();
-            let cfg_after = cfg.clone();
+            let cfg_tick = cfg_arc.clone();
+            let cfg_exit = cfg_arc.clone();
             send_event(
                 proxy,
                 "log",
@@ -708,9 +723,36 @@ fn handle_command(
                 move |line| {
                     send_event(&p_log, "log", json!(line));
                 },
-                move |code| {
-                    let status = inspect_build(&cfg_after);
-                    let gfx = read_graphics_settings(&cfg_after.larp_dir);
+                move |delta_secs, session_secs| {
+                    let (total, last) = {
+                        let mut guard = cfg_tick.lock().unwrap();
+                        guard.total_playtime_secs += delta_secs;
+                        guard.last_session_secs = session_secs;
+                        let _ = save_config(&guard);
+                        (guard.total_playtime_secs, guard.last_session_secs)
+                    };
+                    send_event(
+                        &p_tick,
+                        "playtime_tick",
+                        json!({
+                            "total_playtime_secs": total,
+                            "last_session_secs": last,
+                            "live_session_secs": session_secs
+                        }),
+                    );
+                },
+                move |code, delta_secs, session_secs| {
+                    let updated_cfg = {
+                        let mut guard = cfg_exit.lock().unwrap();
+                        guard.total_playtime_secs += delta_secs;
+                        if session_secs > 0 {
+                            guard.last_session_secs = session_secs;
+                        }
+                        let _ = save_config(&guard);
+                        guard.clone()
+                    };
+                    let status = inspect_build(&updated_cfg);
+                    let gfx = read_graphics_settings(&updated_cfg.larp_dir);
                     send_event(
                         &p_exit,
                         "log",
@@ -719,7 +761,7 @@ fn handle_command(
                     send_event(
                         &p_exit,
                         "game_exited",
-                        json!({ "code": code, "status": status, "graphics": gfx }),
+                        json!({ "code": code, "status": status, "graphics": gfx, "config": updated_cfg }),
                     );
                 },
             ) {

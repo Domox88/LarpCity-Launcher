@@ -167,8 +167,15 @@
       setProgress(ev.data.percent, ev.data.text);
     } else if (ev.event === 'log') {
       appendLogLine(ev.data);
+    } else if (ev.event === 'playtime_tick') {
+      if (state.config && ev.data) {
+        state.config.total_playtime_secs = ev.data.total_playtime_secs || 0;
+        state.config.last_session_secs = ev.data.last_session_secs || 0;
+        renderPlaytime(ev.data.live_session_secs || 0);
+      }
     } else if (ev.event === 'game_exited') {
       state.running = false;
+      if (ev.data && ev.data.config) state.config = ev.data.config;
       if (ev.data && ev.data.status) state.status = ev.data.status;
       if (ev.data && ev.data.graphics) state.graphics = ev.data.graphics;
       renderAll();
@@ -232,6 +239,7 @@
     $('metric-vram').textContent = st.last_vram_mb ? `${(st.last_vram_mb / 1024).toFixed(1)} GB` : '-- GB';
     $('metric-profile').textContent = cfg.console_profile === 'series-x' ? 'Series X' : 'Series S';
     $('metric-pipelines').textContent = st.cache_pipelines_count.toLocaleString();
+    renderPlaytime();
 
     const tbDot = $('tb-status-dot');
     const liveDot = $('tab-live-dot');
@@ -463,6 +471,38 @@
 
     // Saved Profiles UI (Launch options + Overview quick switcher)
     renderProfiles();
+  }
+
+  function formatDuration(secs) {
+    const s = Math.max(0, Math.floor(Number(secs) || 0));
+    if (s === 0) return '0m';
+    if (s < 60) return '< 1m';
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    if (hrs > 0) return `${hrs}h ${mins}m`;
+    return `${mins}m`;
+  }
+
+  function renderPlaytime(liveSecs = null) {
+    const cfg = state.config;
+    if (!cfg) return;
+    const total = cfg.total_playtime_secs || 0;
+    const last = cfg.last_session_secs || 0;
+    const valEl = $('metric-playtime');
+    const subEl = $('metric-last-session');
+    if (valEl) valEl.textContent = formatDuration(total);
+    if (subEl) {
+      if (state.running && liveSecs !== null && liveSecs >= 60) {
+        subEl.textContent = `(Session: ${formatDuration(liveSecs)})`;
+        subEl.classList.remove('hidden');
+      } else if (last > 0) {
+        subEl.textContent = `(Last: ${formatDuration(last)})`;
+        subEl.classList.remove('hidden');
+      } else {
+        subEl.textContent = '';
+        subEl.classList.add('hidden');
+      }
+    }
   }
 
   function formatTrackLabel(tr) {

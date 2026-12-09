@@ -42,15 +42,17 @@ impl GameRunner {
         }
     }
 
-    pub fn launch<F, G>(
+    pub fn launch<F, T, G>(
         &self,
         cfg: &LauncherConfig,
         on_log: F,
+        on_tick: T,
         on_exit: G,
     ) -> Result<(), String>
     where
         F: Fn(String) + Send + Sync + 'static,
-        G: Fn(i32) + Send + 'static,
+        T: Fn(u64, u64) + Send + 'static,
+        G: Fn(i32, u64, u64) + Send + 'static,
     {
         if self.is_running() {
             return Err("LarpCity is already running".into());
@@ -205,9 +207,17 @@ impl GameRunner {
         }
 
         let child_arc = self.child.clone();
+        let started_at = std::time::Instant::now();
         thread::spawn(move || {
+            let mut accounted_secs: u64 = 0;
             loop {
                 thread::sleep(std::time::Duration::from_millis(500));
+                let elapsed = started_at.elapsed().as_secs();
+                if elapsed.saturating_sub(accounted_secs) >= 60 {
+                    let delta = elapsed - accounted_secs;
+                    accounted_secs = elapsed;
+                    on_tick(delta, elapsed);
+                }
                 let mut guard = child_arc.lock().unwrap();
                 match guard.as_mut() {
                     Some(c) => match c.try_wait() {
@@ -215,20 +225,26 @@ impl GameRunner {
                             let code = status.code().unwrap_or(-1);
                             *guard = None;
                             drop(guard);
-                            on_exit(code);
+                            let total_session = started_at.elapsed().as_secs();
+                            let delta = total_session.saturating_sub(accounted_secs);
+                            on_exit(code, delta, total_session);
                             break;
                         }
                         Ok(None) => {}
                         Err(_) => {
                             *guard = None;
                             drop(guard);
-                            on_exit(-1);
+                            let total_session = started_at.elapsed().as_secs();
+                            let delta = total_session.saturating_sub(accounted_secs);
+                            on_exit(-1, delta, total_session);
                             break;
                         }
                     },
                     None => {
                         drop(guard);
-                        on_exit(0);
+                        let total_session = started_at.elapsed().as_secs();
+                        let delta = total_session.saturating_sub(accounted_secs);
+                        on_exit(0, delta, total_session);
                         break;
                     }
                 }

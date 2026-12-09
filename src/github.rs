@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=40";
+const LARP_TAGS_API: &str = "https://api.github.com/repos/larpcity/larp/tags?per_page=40";
+const LARP_RELEASE_BY_TAG_API: &str = "https://api.github.com/repos/larpcity/larp/releases/tags/";
+const LARP_RELEASE_LATEST_API: &str = "https://api.github.com/repos/larpcity/larp/releases/latest";
 const LAUNCHER_LATEST_API: &str =
     "https://api.github.com/repos/Domox88/LarpCity-Launcher/releases/latest";
 
@@ -136,9 +139,15 @@ pub fn check_updates(
         return Err(format!("GitHub API returned HTTP {}", resp.status()));
     }
 
-    let raw: Vec<GhRelease> = resp
+    let mut raw: Vec<GhRelease> = resp
         .json()
         .map_err(|e| format!("Failed parsing GitHub releases JSON: {e}"))?;
+
+    // Fallback: if GitHub hides the /releases list (e.g. release author account suspended/404),
+    // enumerate /tags and fetch matching releases directly via /releases/tags/{tag}.
+    if raw.is_empty() {
+        raw = fetch_releases_via_tags_fallback(&client, channel, resolved_track);
+    }
 
     let mut filtered = Vec::new();
     for r in raw {
@@ -150,7 +159,10 @@ pub fn check_updates(
             continue;
         }
 
-        let is_rc_tag = tl.contains("-rc") || tl.contains("-beta") || tl.contains("-alpha");
+        let is_rc_tag = tl.contains("-rc")
+            || tl.contains("-beta")
+            || tl.contains("-alpha")
+            || tl.contains("-test");
 
         let (update_asset, full_asset) = if resolved_track == "amd" {
             // AMD track: strictly match *-windows-amd-FULL/UPDATE.zip
@@ -280,6 +292,77 @@ pub fn check_updates(
         pending_releases: pending,
         all_releases: filtered,
     })
+}
+
+/// Fallback release loader when GitHub's `/releases` list endpoint returns `[]`
+/// (e.g., if the release author's personal account was hidden/suspended while the repo and
+/// release assets remain accessible via `/tags` and `/releases/tags/{tag}`).
+fn fetch_releases_via_tags_fallback(
+    client: &reqwest::blocking::Client,
+    channel: &str,
+    resolved_track: &str,
+) -> Vec<GhRelease> {
+    #[derive(Deserialize)]
+    struct GhTag {
+        name: String,
+    }
+
+    let mut out = Vec::new();
+    let mut candidate_tags: Vec<String> = Vec::new();
+
+    if let Ok(resp) = client.get(LARP_TAGS_API).send() {
+        if resp.status().is_success() {
+            if let Ok(tags) = resp.json::<Vec<GhTag>>() {
+                for t in tags {
+                    let tl = t.name.to_lowercase();
+                    // Skip legacy date-versioned tags (v2026.*), linux tags, and ad-hoc -test builds
+                    if tl.starts_with("v202") || tl.contains("-linux") || tl.contains("-test") {
+                        continue;
+                    }
+                    let is_rc =
+                        tl.contains("-rc") || tl.contains("-beta") || tl.contains("-alpha");
+                    if channel == "stable" && is_rc {
+                        continue;
+                    }
+                    let matches_track = match resolved_track {
+                        "amd" => tl.contains("-amd") || !tl.contains('-'),
+                        "arc" => tl.contains("-arc") || !tl.contains('-'),
+                        _ => !tl.contains("-amd") && !tl.contains("-arc"),
+                    };
+                    if matches_track {
+                        candidate_tags.push(t.name);
+                    }
+                }
+            }
+        }
+    }
+
+    candidate_tags.sort_by(|a, b| parse_semver(b).cmp(&parse_semver(a)));
+    candidate_tags.dedup();
+
+    // Limit direct tag lookups to 6 newest matching tags to stay well within GitHub rate limits
+    for tag in candidate_tags.into_iter().take(6) {
+        let url = format!("{LARP_RELEASE_BY_TAG_API}{tag}");
+        if let Ok(resp) = client.get(&url).send() {
+            if resp.status().is_success() {
+                if let Ok(rel) = resp.json::<GhRelease>() {
+                    out.push(rel);
+                }
+            }
+        }
+    }
+
+    if out.is_empty() {
+        if let Ok(resp) = client.get(LARP_RELEASE_LATEST_API).send() {
+            if resp.status().is_success() {
+                if let Ok(rel) = resp.json::<GhRelease>() {
+                    out.push(rel);
+                }
+            }
+        }
+    }
+
+    out
 }
 
 /// Parses version tags like `v1.2.6-rc.2`, `v1.2.4-amd`, `v1.2.3-amd.2`, `v1.2.4`.
