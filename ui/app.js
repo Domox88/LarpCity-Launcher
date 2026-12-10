@@ -1204,7 +1204,7 @@
     };
     $('btn-open-folder').onclick = () => invoke('open_path', { path: state.config.larp_dir });
     $('btn-settings-open-larp').onclick = () => invoke('open_path', { path: state.config.larp_dir });
-    $('btn-open-github').onclick = () => invoke('open_path', { path: 'https://github.com/larpcity/larp/releases' });
+    $('btn-open-github').onclick = () => invoke('open_path', { path: 'https://git.larpcity.xyz/larpcity/larp/releases' });
 
     // Settings: Game files & Storage
     $('btn-browse-game').onclick = () => pickGameFolder();

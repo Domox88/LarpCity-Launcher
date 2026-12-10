@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::thread;
 
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-const REPO_URL: &str = "https://github.com/larpcity/larp.git";
+const REPO_URL: &str = "https://git.larpcity.xyz/larpcity/larp.git";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuildToolsStatus {
@@ -235,10 +235,10 @@ where
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    // 1) Clone or fetch repository
+    // 1) Clone or fetch repository (automatically migrates existing GitHub clones to git.larpcity.xyz)
     if !repo_dir.join(".git").exists() {
-        on_progress(6, "Cloning github.com/larpcity/larp (first time only)...");
-        on_log("[Build] Cloning https://github.com/larpcity/larp.git ...".into());
+        on_progress(6, "Cloning git.larpcity.xyz/larpcity/larp (first time only)...");
+        on_log("[Build] Cloning https://git.larpcity.xyz/larpcity/larp.git ...".into());
         let mut cmd = Command::new("git");
         cmd.args([
             "clone",
@@ -248,8 +248,13 @@ where
         ]);
         run_streaming(&mut cmd, &on_log, &|_| {})?;
     } else {
-        on_progress(8, "Fetching latest commits from larpcity/larp...");
-        on_log("[Build] Fetching latest origin refs...".into());
+        let _ = Command::new("git")
+            .current_dir(&repo_dir)
+            .args(["remote", "set-url", "origin", REPO_URL])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        on_progress(8, "Fetching latest commits from git.larpcity.xyz/larpcity/larp...");
+        on_log("[Build] Fetching latest origin refs from git.larpcity.xyz...".into());
         let mut cmd = Command::new("git");
         cmd.current_dir(&repo_dir)
             .args(["fetch", "origin", "--tags", "--prune"]);

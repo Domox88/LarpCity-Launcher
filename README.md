@@ -4,7 +4,7 @@ Lightweight, native **Rust + Windows WebView2** desktop launcher for **[LarpCity
 
 ## Features
 - **Automatic NVIDIA, AMD & Intel Arc GPU Detection:** Detects your discrete GPU and true 64-bit VRAM automatically, picking the matching **Windows NVIDIA**, **Windows AMD**, or **Windows Intel Arc** build track from `larpcity/larp` (with manual `Auto / NVIDIA / AMD / Intel Arc` switching in Updates & Settings).
-- **1-Click Install & Auto-Updater:** Downloads official `FULL` or `UPDATE` packages directly from `larpcity/larp` GitHub Releases with automatic **SHA-256 verification** while preserving your saves, settings, and shader cache.
+- **1-Click Install & Auto-Updater:** Downloads official `FULL` or `UPDATE` packages directly from `git.larpcity.xyz/larpcity/larp` (with automatic GitHub mirror fallback) and automatic **SHA-256 verification** while preserving your saves, settings, and shader cache.
 - **Release Channels & Combined Pending Changelogs:** Switch between **Stable** and **Experimental** (RCs / pre-releases), and view either the latest release notes or a combined changelog across all pending updates.
 - **Built-In Launcher Self-Updater:** Automatically checks for new `LarpCityLauncher` releases on GitHub and updates + restarts itself in 1 click with SHA-256 verification.
 - **Saved Config Profiles & Split Play Button:** Save snapshots of your Launch Options + Graphics (`settings.ini`) settings (e.g. a `Main` profile vs. test configs), import/export as JSON, and launch directly with any profile from the Play button dropdown.

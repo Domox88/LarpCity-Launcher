@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+// Primary official LarpCity release home (Forgejo/Gitea API — no GitHub rate limit)
+const LARP_PRIMARY_RELEASES_API: &str =
+    "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=40";
+// Automatic fallback to GitHub mirror if git.larpcity.xyz is unreachable
 const LARP_RELEASES_API: &str = "https://api.github.com/repos/larpcity/larp/releases?per_page=40";
 const LARP_TAGS_API: &str = "https://api.github.com/repos/larpcity/larp/tags?per_page=40";
 const LARP_RELEASE_BY_TAG_API: &str = "https://api.github.com/repos/larpcity/larp/releases/tags/";
@@ -19,13 +23,25 @@ pub struct LauncherUpdateInfo {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
 struct GhAsset {
     name: String,
     size: u64,
     browser_download_url: String,
 }
 
+impl Default for GhAsset {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            size: 0,
+            browser_download_url: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
 struct GhRelease {
     tag_name: String,
     name: Option<String>,
@@ -35,6 +51,21 @@ struct GhRelease {
     body: Option<String>,
     html_url: String,
     assets: Vec<GhAsset>,
+}
+
+impl Default for GhRelease {
+    fn default() -> Self {
+        Self {
+            tag_name: String::new(),
+            name: None,
+            published_at: None,
+            prerelease: false,
+            draft: false,
+            body: None,
+            html_url: String::new(),
+            assets: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,21 +161,49 @@ pub fn check_updates(
     };
 
     let client = http_client()?;
-    let resp = client
-        .get(LARP_RELEASES_API)
-        .send()
-        .map_err(|e| format!("GitHub API request failed: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("GitHub API returned HTTP {}", resp.status()));
+    // 1) Try official git.larpcity.xyz first (Forgejo/Gitea API — no GitHub rate limit)
+    let mut raw: Vec<GhRelease> = Vec::new();
+    let mut primary_err: Option<String> = None;
+    match client.get(LARP_PRIMARY_RELEASES_API).send() {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Vec<GhRelease>>() {
+            Ok(list) => raw = list,
+            Err(e) => primary_err = Some(format!("git.larpcity.xyz JSON error: {e}")),
+        },
+        Ok(resp) => {
+            primary_err = Some(format!("git.larpcity.xyz returned HTTP {}", resp.status()));
+        }
+        Err(e) => {
+            primary_err = Some(format!("git.larpcity.xyz request failed: {e}"));
+        }
     }
 
-    let mut raw: Vec<GhRelease> = resp
-        .json()
-        .map_err(|e| format!("Failed parsing GitHub releases JSON: {e}"))?;
+    // 2) Automatic fallback to GitHub mirror if primary failed or returned empty
+    if raw.is_empty() {
+        match client.get(LARP_RELEASES_API).send() {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(list) = resp.json::<Vec<GhRelease>>() {
+                    raw = list;
+                }
+            }
+            Ok(resp) if primary_err.is_some() => {
+                return Err(format!(
+                    "{}; GitHub mirror returned HTTP {}",
+                    primary_err.unwrap(),
+                    resp.status()
+                ));
+            }
+            Err(e) if primary_err.is_some() => {
+                return Err(format!(
+                    "{}; GitHub mirror failed: {e}",
+                    primary_err.unwrap()
+                ));
+            }
+            _ => {}
+        }
+    }
 
-    // Fallback: if GitHub hides the /releases list (e.g. release author account suspended/404),
-    // enumerate /tags and fetch matching releases directly via /releases/tags/{tag}.
+    // 3) Final fallback: if GitHub hides /releases list (empty []), enumerate /tags -> /releases/tags/{tag}
     if raw.is_empty() {
         raw = fetch_releases_via_tags_fallback(&client, channel, resolved_track);
     }
