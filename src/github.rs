@@ -162,50 +162,58 @@ pub fn check_updates(
 
     let client = http_client()?;
 
-    // 1) Try official git.larpcity.xyz first (Forgejo/Gitea API — no GitHub rate limit)
+    // 1) Fetch from BOTH GitHub and git.larpcity.xyz and merge by tag_name so we never miss
+    //    a release regardless of which host receives it first.
     let mut raw: Vec<GhRelease> = Vec::new();
-    let mut primary_err: Option<String> = None;
-    match client.get(LARP_PRIMARY_RELEASES_API).send() {
-        Ok(resp) if resp.status().is_success() => match resp.json::<Vec<GhRelease>>() {
-            Ok(list) => raw = list,
-            Err(e) => primary_err = Some(format!("git.larpcity.xyz JSON error: {e}")),
-        },
-        Ok(resp) => {
-            primary_err = Some(format!("git.larpcity.xyz returned HTTP {}", resp.status()));
-        }
-        Err(e) => {
-            primary_err = Some(format!("git.larpcity.xyz request failed: {e}"));
-        }
-    }
+    let mut seen_tags: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut gh_err: Option<String> = None;
+    let mut forgejo_err: Option<String> = None;
 
-    // 2) Automatic fallback to GitHub mirror if primary failed or returned empty
-    if raw.is_empty() {
-        match client.get(LARP_RELEASES_API).send() {
-            Ok(resp) if resp.status().is_success() => {
-                if let Ok(list) = resp.json::<Vec<GhRelease>>() {
-                    raw = list;
+    match client.get(LARP_RELEASES_API).send() {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Vec<GhRelease>>() {
+            Ok(list) => {
+                for r in list {
+                    let key = r.tag_name.to_lowercase();
+                    if seen_tags.insert(key) {
+                        raw.push(r);
+                    }
                 }
             }
-            Ok(resp) if primary_err.is_some() => {
-                return Err(format!(
-                    "{}; GitHub mirror returned HTTP {}",
-                    primary_err.unwrap(),
-                    resp.status()
-                ));
+            Err(e) => gh_err = Some(format!("GitHub JSON error: {e}")),
+        },
+        Ok(resp) => gh_err = Some(format!("GitHub returned HTTP {}", resp.status())),
+        Err(e) => gh_err = Some(format!("GitHub request failed: {e}")),
+    }
+
+    match client.get(LARP_PRIMARY_RELEASES_API).send() {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Vec<GhRelease>>() {
+            Ok(list) => {
+                for r in list {
+                    let key = r.tag_name.to_lowercase();
+                    if seen_tags.insert(key) {
+                        raw.push(r);
+                    }
+                }
             }
-            Err(e) if primary_err.is_some() => {
-                return Err(format!(
-                    "{}; GitHub mirror failed: {e}",
-                    primary_err.unwrap()
-                ));
-            }
-            _ => {}
+            Err(e) => forgejo_err = Some(format!("git.larpcity.xyz JSON error: {e}")),
+        },
+        Ok(resp) => {
+            forgejo_err = Some(format!("git.larpcity.xyz returned HTTP {}", resp.status()));
+        }
+        Err(e) => {
+            forgejo_err = Some(format!("git.larpcity.xyz request failed: {e}"));
         }
     }
 
-    // 3) Final fallback: if GitHub hides /releases list (empty []), enumerate /tags -> /releases/tags/{tag}
+    // 2) Final fallback: if both returned empty (e.g. GitHub hides /releases), enumerate /tags
     if raw.is_empty() {
         raw = fetch_releases_via_tags_fallback(&client, channel, resolved_track);
+    }
+
+    if raw.is_empty() {
+        if let (Some(fe), Some(ge)) = (forgejo_err, gh_err) {
+            return Err(format!("{fe}; {ge}"));
+        }
     }
 
     let mut filtered = Vec::new();
